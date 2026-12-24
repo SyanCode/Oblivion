@@ -1,10 +1,11 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { copyFileSync, existsSync } from 'node:fs';
-import { chargerEncodeur, ErreurOblivion, exporterJson, exporterMarkdown, importerJson, Memoire, MODELE_DEFAUT, type Contexte } from '@oblivion/core';
+import { chargerEncodeur, chargerOreille, ErreurOblivion, exporterJson, exporterMarkdown, importerJson, Memoire, MODELE_DEFAUT, type Contexte, VOIX_DEFAUT } from '@oblivion/core';
 import { z } from 'zod';
 import { BASE, jeton, MODELES_CACHE, PORT, preparerDossier, VERSION } from './chemins.js';
-import { creerInterface } from './interface.js';
+import { creerInterface, type Extras } from './interface.js';
+import { Jarvis } from './jarvis.js';
 import { OUTILS } from './outils.js';
 
 const REPOS_MS = Number(process.env.OBLIVION_REPOS_MIN ?? 60) * 60_000;
@@ -22,12 +23,12 @@ async function lireJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   catch { throw new ErreurOblivion('JSON illisible.'); }
 }
 
-export interface OptionsServeur { memoire: Memoire; jeton: string; port: number; base?: string; arreter?: () => void; app?: string }
+export interface OptionsServeur { memoire: Memoire; jeton: string; port: number; base?: string; arreter?: () => void; app?: string; extras?: Extras }
 
 /** API locale : écoute sur 127.0.0.1 seulement, jeton obligatoire, aucune autre origine web acceptée. */
 export function creerServeur(o: OptionsServeur): Server {
   const attendu = Buffer.from(`Bearer ${o.jeton}`);
-  const ui = creerInterface(o.memoire, o.jeton, o.app);
+  const ui = creerInterface(o.memoire, o.jeton, o.app, o.extras);
   const admin: Record<string, (p: Record<string, unknown>) => unknown> = {
     mesures: () => o.memoire.mesures(),
     journal: (p) => o.memoire.journal(Math.min(Number(p.limite) || 30, 500)),
@@ -91,7 +92,8 @@ export function lancerServeur(): void {
   // Le port est pris avant d'ouvrir la base : un perdant de la course n'y touche jamais.
   let memoire: Memoire | undefined;
   let dernier = Date.now(), enCours = 0;
-  const arreter = () => { serveur.close(); serveur.closeAllConnections(); memoire?.fermer(); process.exit(0); };
+  const jarvis = new Jarvis();
+  const arreter = () => { jarvis.fermer(); serveur.close(); serveur.closeAllConnections(); memoire?.fermer(); process.exit(0); };
   const porte = createServer();
   let serveur = porte;
   porte.once('error', (e: NodeJS.ErrnoException) => {
@@ -100,7 +102,7 @@ export function lancerServeur(): void {
   });
   porte.listen(PORT, '127.0.0.1', () => {
     memoire = new Memoire(BASE, { encodeur: () => chargerEncodeur(nom, MODELES_CACHE) });
-    const api = creerServeur({ memoire, jeton: jeton(), port: PORT, base: BASE, arreter });
+    const api = creerServeur({ memoire, jeton: jeton(), port: PORT, base: BASE, arreter, extras: { jarvis, oreille: () => chargerOreille(process.env.OBLIVION_VOIX ?? VOIX_DEFAUT, MODELES_CACHE) } });
     // Une interface ouverte garde une connexion : elle compte comme une activité tant qu'elle dure.
     porte.on('request', (q, r) => {
       dernier = Infinity; enCours++;
@@ -116,7 +118,7 @@ export function lancerServeur(): void {
     });
   });
   // Sans demande pendant une heure, on rend la mémoire vive ; le prochain appel relance tout.
-  if (REPOS_MS > 0) setInterval(() => { if (Date.now() - dernier > REPOS_MS) arreter(); }, 60_000).unref();
+  if (REPOS_MS > 0) setInterval(() => { if (Date.now() - dernier > REPOS_MS && !jarvis.occupe) arreter(); }, 60_000).unref();
   process.on('SIGINT', arreter);
   process.on('SIGTERM', arreter);
 }

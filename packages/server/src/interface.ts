@@ -3,8 +3,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ErreurOblivion, lireRef, poidsEffectif, type Evenement, type Memoire, type Neurone, type Synapse } from '@oblivion/core';
+import { ECHANTILLONS, ErreurOblivion, lireRef, poidsEffectif, type Evenement, type Memoire, type Neurone, type Oreille, type Synapse } from '@oblivion/core';
 import { z } from 'zod';
+import type { Jarvis } from './jarvis.js';
 import { OUTILS } from './outils.js';
 
 const APP = fileURLToPath(new URL('../../app/dist', import.meta.url));
@@ -30,13 +31,27 @@ const brefEvenement = (e: Evenement) => ({
 type Lire = (q: IncomingMessage) => Promise<Record<string, unknown>>;
 type Envoyer = (code: number, corps: unknown) => void;
 
-export function creerInterface(m: Memoire, jeton: string, dossier = APP) {
+/** Jarvis et l'oreille sont absents des tests qui ne les visent pas. */
+export interface Extras { jarvis?: Jarvis; oreille?: () => Promise<Oreille> }
+
+export function creerInterface(m: Memoire, jeton: string, dossier = APP, extras: Extras = {}) {
+  const jarvis = () => { if (!extras.jarvis) throw new ErreurOblivion('Jarvis n’est pas disponible.'); return extras.jarvis; };
   // La clé du navigateur découle du jeton sans le révéler, et n'ouvre que /ui/.
   const cle = createHmac('sha256', jeton).update('interface').digest('hex');
   const attendu = Buffer.from(`Bearer ${cle}`);
   const codes = new Map<string, number>();
   const synapse = (id: number) => m.db.prepare('SELECT * FROM synapses WHERE id = ?').get(id) as Synapse | undefined;
   const dernierEvenement = () => (m.db.prepare('SELECT max(id) FROM events').pluck().get() as number | null) ?? 0;
+
+  let enOreille: Promise<Oreille> | undefined;
+  const oreille = () => {
+    if (!extras.oreille) throw new ErreurOblivion('L’écoute n’est pas disponible.');
+    return (enOreille ??= extras.oreille().catch((e: unknown) => {
+      enOreille = undefined;
+      console.error(new Date().toISOString(), 'Oreille :', e);
+      throw new ErreurOblivion('Le modèle de reconnaissance vocale ne se charge pas. Vérifie la connexion, puis réessaie.');
+    }));
+  };
 
   // Seuls les fichiers trouvés ici sont servis : aucun chemin reçu n'est lu sur le disque.
   let fichiers: Map<string, string> | undefined;
@@ -99,6 +114,20 @@ export function creerInterface(m: Memoire, jeton: string, dossier = APP) {
       const r = await outil.faire(m, MOI, lu.data);
       return { neurones: r.neurones, evenement: dernierEvenement() };
     },
+    'jarvis-dire': (p) => { jarvis().demander(String(p.texte ?? '')); return {}; },
+    'jarvis-repondre': (p) => { jarvis().repondre(String(p.id), p.accord === true, { voix: p.voix === true, tache: p.tache === true }); return {}; },
+    'jarvis-arreter': async () => { await jarvis().arreter(); return {}; },
+    'jarvis-nouveau': () => { jarvis().nouveau(); return {}; },
+    'jarvis-dossier': (p) => { jarvis().choisirDossier(String(p.dossier ?? '')); return {}; },
+    /** Charge l'oreille ; la réponse arrive quand elle est prête. */
+    async 'jarvis-oreille'() { await oreille(); return {}; },
+    async 'jarvis-ecouter'(p) {
+      const b = Buffer.from(String(p.son ?? ''), 'base64');
+      if (b.length < ECHANTILLONS / 2) return { texte: '' };
+      if (b.length > 120 * ECHANTILLONS) throw new ErreurOblivion('Une minute au plus à la fois.');
+      const son = Float32Array.from({ length: b.length >> 1 }, (_, i) => b.readInt16LE(i * 2) / 32768);
+      return { texte: await (await oreille()).transcrire(son) };
+    },
     async annuler(p) { await m.annuler(MOI, Number(p.id)); return { evenement: dernierEvenement() }; },
   };
 
@@ -115,8 +144,10 @@ export function creerInterface(m: Memoire, jeton: string, dossier = APP) {
         synapses: [...new Set([...e.synapses, ...e.changements.filter((c) => c.table === 'synapses').map((c) => c.id)])].flatMap((id) => synapse(id) ?? []).map(brefLien),
       });
     });
+    const j = extras.jarvis, finJ = j?.ecouter((etat) => dire({ type: 'jarvis', etat }));
+    if (j) dire({ type: 'jarvis', etat: j.etat() });
     const battement = setInterval(() => dire({ type: 'battement' }), 15_000);
-    res.once('close', () => { fin(); clearInterval(battement); });
+    res.once('close', () => { fin(); finJ?.(); clearInterval(battement); });
   };
 
   return {
