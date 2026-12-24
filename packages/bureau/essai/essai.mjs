@@ -77,8 +77,10 @@ await scene('complet', 4812, async (atelier, racine) => { faux = await fauxClaud
   if (voix.some((v) => v.includes('fr-FR'))) await tenter('une réponse est lue à voix haute', async () => {
     await demander(p, 'Bonjour'); await surtitre(p, 'Jarvis parle', 20_000); const t = Date.now(); await surtitre(p, '^Jarvis$', 30_000); return `${Date.now() - t} ms de parole`; });
   if (wav) await tenter('la voix est transcrite sur place', async () => {
-    const t = Date.now(); await p.getByRole('button', { name: /^Parler/ }).click();
-    await surtitre(p, 'Parle, je t’écoute|Je t’écoute', 240_000); const pret = Date.now() - t; await surtitre(p, 'Je transcris', 40_000); const d = Date.now();
+    // Deux ouvertures : la phrase, jouée dès que le micro s'ouvre, passerait pendant le premier téléchargement.
+    const t = Date.now(), parler = p.locator('.jarvis button', { hasText: 'Espace' }), pretA = () => surtitre(p, 'Parle, je t’écoute|Je t’écoute', 240_000);
+    await parler.click(); await pretA(); const pret = Date.now() - t;
+    await parler.click(); await surtitre(p, '^Jarvis$', 5000); await p.waitForTimeout(500); await parler.click(); await pretA(); await surtitre(p, 'Je transcris', 40_000); const d = Date.now();
     await p.waitForFunction(() => /fichier/i.test(document.querySelector('.jarvis h1').textContent) || document.querySelector('.avis p'), null, { timeout: 60_000 });
     const h = await p.evaluate(() => `${document.querySelector('.jarvis h1').textContent} ${document.querySelector('.avis p')?.textContent ?? ''}`); exiger(/fichier/i.test(h), h);
     return `« ${h.trim()} », modèle prêt en ${pret} ms, transcrit en ${Date.now() - d} ms`; });
