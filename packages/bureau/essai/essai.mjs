@@ -1,5 +1,5 @@
 // Essai de l'application de bureau : node packages/bureau/essai/essai.mjs <dossier de sortie> [phrase.wav]
-// La phrase attendue est « Jarvis, crée un fichier avec la liste des courses. »
+// phrase.wav, à côté, est une voix de synthèse qui dit « Jarvis, crée un fichier avec la liste des courses. »
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

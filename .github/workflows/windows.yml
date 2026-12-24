@@ -11,7 +11,7 @@ concurrency:
 jobs:
   essai:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     defaults:
       run:
         shell: pwsh
@@ -21,29 +21,14 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm install
       - run: npm run build
+        id: pret
+      - name: Le dépôt reste propre après l'installation
+        if: ${{ !cancelled() && steps.pret.outcome == 'success' }}
+        run: git diff --exit-code
       - name: Tests automatiques
         run: npx vitest run
-      - name: Voix française et phrase d'essai
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        timeout-minutes: 8
-        run: |
-          Add-WindowsCapability -Online -Name 'Language.TextToSpeech~~~fr-FR~0.0.1.0' | Out-String
-          Set-Content dire.ps1 -Encoding utf8BOM @'
-          Add-Type -AssemblyName System.Speech
-          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
-          $v = $s.GetInstalledVoices() | % { $_.VoiceInfo } ; $v | % { "$($_.Name) $($_.Culture)" }
-          $fr = $v | ? { $_.Culture.Name -eq 'fr-FR' } | select -First 1
-          if ($fr) {
-            $s.SelectVoice($fr.Name) ; $s.SetOutputToWaveFile("$PWD\phrase.wav")
-            $b = New-Object System.Speech.Synthesis.PromptBuilder($fr.Culture)
-            $b.AppendBreak([TimeSpan]::FromSeconds(4)) ; $b.AppendText("Jarvis, crée un fichier avec la liste des courses.") ; $b.AppendBreak([TimeSpan]::FromSeconds(20))
-            $s.Speak($b) ; $s.Dispose()
-          }
-          '@
-          powershell -ExecutionPolicy Bypass -File dire.ps1
       - name: npm run app, comme sur un vrai PC
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.pret.outcome == 'success' }}
         run: |
           npm run app
           $ok = $false ; foreach ($i in 1..90) { Start-Sleep 1 ; try { Invoke-RestMethod http://127.0.0.1:4747/sante ; $ok = $true ; break } catch {} }
@@ -61,11 +46,10 @@ jobs:
           Get-Process electron -EA 0 | Stop-Process ; npm run oblivion -- arreter
           if (-not ($ok -and $lk)) { Get-Content "$HOME\.oblivion\serveur.log" -EA 0 ; exit 1 }
       - name: Application et Jarvis
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.pret.outcome == 'success' }}
         run: |
           npm install --no-save --no-package-lock playwright-core
-          $w = if (Test-Path phrase.wav) { 'phrase.wav' } else { '' }
-          node packages/bureau/essai/essai.mjs essai $w
+          node packages/bureau/essai/essai.mjs essai packages/bureau/essai/phrase.wav
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: captures, path: essai }
