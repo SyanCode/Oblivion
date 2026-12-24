@@ -1,0 +1,92 @@
+#!/usr/bin/env node
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { ErreurOblivion, type Evenement, type Memoire } from '@oblivion/core';
+
+const AIDE = `Oblivion, la mémoire de Claude
+
+  installer [--appliquer]          prépare Claude Code et Claude Desktop
+  mcp                              serveur MCP en stdio (lancé par Claude)
+  serveur                          serveur local au premier plan
+  arreter                          arrête le serveur local
+  etat                             taille de la mémoire et tokens servis
+  wake | recall "question"         ce que Claude reçoit
+  journal [--limite 30]            dernières actions
+  annuler <numéro>                 annule une action du journal
+  exporter <fichier.json|.md>      export complet
+  importer <fichier.json> [--remplacer]
+
+Données dans ~/.oblivion, ou dans OBLIVION_DOSSIER.`;
+
+async function lireEntree(): Promise<string> {
+  if (process.stdin.isTTY) return '';
+  const l: Buffer[] = [];
+  for await (const m of process.stdin as AsyncIterable<Buffer>) l.push(m);
+  return Buffer.concat(l).toString('utf8');
+}
+
+async function principal(): Promise<void> {
+  const { positionals: [commande, ...reste], values } = parseArgs({
+    allowPositionals: true,
+    options: { appliquer: { type: 'boolean' }, remplacer: { type: 'boolean' }, limite: { type: 'string' }, budget: { type: 'string' } },
+  });
+  // Imports à la demande : le relais MCP et le hook ne chargent que le nécessaire.
+  const client = () => import('./client.js');
+  const exigerArg = (quoi: string) => { if (!reste[0]) throw new ErreurOblivion(`Il manque ${quoi}.`); return reste[0]; };
+
+  switch (commande) {
+    case 'mcp': return (await import('./mcp.js')).lancerMcp();
+    case 'serveur': return (await import('./serveur.js')).lancerServeur();
+    case 'installer': return console.log((await import('./installer.js')).installer(!!values.appliquer));
+    case 'hook': {
+      // Une panne d'Oblivion ne doit jamais gêner l'ouverture d'une session.
+      try {
+        const e = JSON.parse((await lireEntree()) || '{}') as { session_id?: string };
+        console.log((await (await client()).appeler('wake', { session: e.session_id, client: 'claude-code' }, {})).texte);
+      } catch (e) { console.log(`Oblivion indisponible : ${e instanceof Error ? e.message : String(e)}`); }
+      return;
+    }
+    case 'wake': return console.log((await (await client()).appeler('wake', { auteur: 'moi' }, {})).texte);
+    case 'recall': return console.log((await (await client()).appeler('recall', { auteur: 'moi' },
+      { question: reste.length ? reste.join(' ') : exigerArg('la question'), ...(values.budget ? { budget_tokens: Number(values.budget) } : {}) })).texte);
+    case 'arreter': {
+      const c = await client();
+      if (!(await c.sante())) return console.log('Le serveur ne tourne pas.');
+      await c.admin('arreter');
+      return console.log('Serveur arrêté.');
+    }
+    case 'etat': {
+      const m = await (await client()).admin<ReturnType<Memoire['mesures']>>('mesures');
+      console.log(`${m.neurones} neurones, ${m.synapses} synapses, ${m.historique} à l'historique, ${m.corbeille} à la corbeille`);
+      console.log(`Mémoire entière : ~${m.tokens_memoire} tokens`);
+      console.log(`Modèle : ${m.modele ?? (m.erreur_modele ? `indisponible (${m.erreur_modele})` : 'en cours de chargement')}`);
+      for (const s of m.sessions) console.log(`  ${s.dernier.slice(0, 16).replace('T', ' ')}  ${(s.client ?? '?').padEnd(16)} ${String(s.appels).padStart(4)} appels  ~${s.tokens} tokens servis`);
+      return;
+    }
+    case 'journal': {
+      const j = await (await client()).admin<Evenement[]>('journal', { limite: values.limite });
+      for (const e of j) console.log(`${String(e.id).padStart(5)}  ${e.le.slice(0, 16).replace('T', ' ')}  ${e.action.padEnd(10)} ${e.resume}${e.annule_par ? '  [annulé]' : ''}`);
+      return;
+    }
+    case 'annuler': await (await client()).admin('annuler', { id: Number(exigerArg('le numéro de l’action (voir journal)')) }); return console.log('Action annulée.');
+    case 'exporter': {
+      const f = exigerArg('le fichier de sortie');
+      if (existsSync(f)) throw new ErreurOblivion(`${f} existe déjà. Choisis un autre nom.`);
+      const md = f.endsWith('.md');
+      const d = await (await client()).admin<unknown>('exporter', { format: md ? 'markdown' : 'json' });
+      writeFileSync(f, md ? (d as string) : JSON.stringify(d, null, 1), { mode: 0o600 });
+      return console.log(`Export écrit : ${f}`);
+    }
+    case 'importer': {
+      const donnees = JSON.parse(readFileSync(exigerArg('le fichier JSON'), 'utf8')) as unknown;
+      const r = await (await client()).admin<{ neurones: number; synapses: number; copie: string | null }>('importer', { donnees, remplacer: !!values.remplacer });
+      return console.log(`${r.neurones} neurones et ${r.synapses} synapses importés.${r.copie ? ` Ancienne base : ${r.copie}` : ''}`);
+    }
+    default: console.log(AIDE); if (commande && commande !== 'aide') process.exitCode = 1;
+  }
+}
+
+principal().catch((e: unknown) => {
+  console.error(e instanceof ErreurOblivion ? e.message : e);
+  process.exitCode = 1;
+});

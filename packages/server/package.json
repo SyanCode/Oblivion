@@ -1,0 +1,1 @@
+{"name":"@oblivion/server","version":"0.1.0","private":true,"type":"module","bin":{"oblivion":"dist/cli.js"},"dependencies":{"@modelcontextprotocol/server":"^2.6.0","@oblivion/core":"0.1.0","zod":"^4.6.7"}}

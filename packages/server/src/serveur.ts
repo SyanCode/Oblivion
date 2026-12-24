@@ -1,0 +1,110 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
+import { copyFileSync, existsSync } from 'node:fs';
+import { chargerEncodeur, ErreurOblivion, exporterJson, exporterMarkdown, importerJson, Memoire, MODELE_DEFAUT, type Contexte } from '@oblivion/core';
+import { z } from 'zod';
+import { BASE, jeton, MODELES_CACHE, PORT, preparerDossier, VERSION } from './chemins.js';
+import { OUTILS } from './outils.js';
+
+const REPOS_MS = Number(process.env.OBLIVION_REPOS_MIN ?? 60) * 60_000;
+const TAILLE_MAX = 200 * 1024 * 1024;
+
+async function lireJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const morceaux: Buffer[] = [];
+  let taille = 0;
+  for await (const m of req as AsyncIterable<Buffer>) {
+    if ((taille += m.length) > TAILLE_MAX) throw new ErreurOblivion('Requête trop volumineuse.');
+    morceaux.push(m);
+  }
+  if (!taille) return {};
+  try { return JSON.parse(Buffer.concat(morceaux).toString('utf8')) as Record<string, unknown>; }
+  catch { throw new ErreurOblivion('JSON illisible.'); }
+}
+
+export interface OptionsServeur { memoire: Memoire; jeton: string; port: number; base?: string; arreter?: () => void }
+
+/** API locale : écoute sur 127.0.0.1 seulement, jeton obligatoire, aucune origine web acceptée. */
+export function creerServeur(o: OptionsServeur): Server {
+  const attendu = Buffer.from(`Bearer ${o.jeton}`);
+  const admin: Record<string, (p: Record<string, unknown>) => unknown> = {
+    mesures: () => o.memoire.mesures(),
+    journal: (p) => o.memoire.journal(Math.min(Number(p.limite) || 30, 500)),
+    annuler: async (p) => { await o.memoire.annuler({ auteur: 'moi' }, Number(p.id)); return { ok: true }; },
+    exporter: (p) => (p.format === 'markdown' ? exporterMarkdown(o.memoire) : exporterJson(o.memoire)),
+    importer: async (p) => {
+      let copie: string | null = null;
+      if (o.base && existsSync(o.base)) {
+        o.memoire.db.pragma('wal_checkpoint(TRUNCATE)');
+        copie = `${o.base}.avant-import-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+        copyFileSync(o.base, copie);
+      }
+      const r = importerJson(o.memoire, p.donnees, p.remplacer === true);
+      void o.memoire.indexer();
+      return { ...r, copie };
+    },
+    arreter: () => { setImmediate(() => o.arreter?.()); return { ok: true }; },
+  };
+
+  return createServer((req: IncomingMessage, res: ServerResponse) => {
+    const envoyer = (code: number, corps: unknown) => {
+      const s = JSON.stringify(corps);
+      res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }).end(s);
+    };
+    void (async () => {
+      // Le contrôle de Host bloque le DNS rebinding, celui d'Origin les pages web.
+      const hote = (req.headers.host ?? '').replace(/:\d+$/, '');
+      if ((hote !== '127.0.0.1' && hote !== 'localhost') || req.headers.origin) return envoyer(403, { erreur: 'Origine refusée.' });
+      if (req.url === '/sante') return envoyer(200, { oblivion: VERSION, pid: process.pid });
+      const recu = Buffer.from(req.headers.authorization ?? '');
+      if (recu.length !== attendu.length || !timingSafeEqual(recu, attendu)) return envoyer(401, { erreur: 'Jeton absent ou invalide.' });
+      if (req.method !== 'POST') return envoyer(405, { erreur: 'POST attendu.' });
+      const [, espace, nom = ''] = (req.url ?? '').split('/');
+      const corps = await lireJson(req);
+      if (espace === 'admin' && Object.hasOwn(admin, nom)) return envoyer(200, await admin[nom]!(corps));
+      if (espace === 'outil' && Object.hasOwn(OUTILS, nom)) {
+        const outil = OUTILS[nom]!;
+        const lu = outil.entree.safeParse(corps.parametres ?? {});
+        if (!lu.success) throw new ErreurOblivion(`Paramètres invalides : ${z.prettifyError(lu.error)}`);
+        return envoyer(200, await outil.faire(o.memoire, (corps.contexte ?? {}) as Contexte, lu.data));
+      }
+      envoyer(404, { erreur: 'Chemin inconnu.' });
+    })().catch((e: unknown) => {
+      if (e instanceof ErreurOblivion) return envoyer(422, { erreur: e.message });
+      console.error(new Date().toISOString(), e);
+      envoyer(500, { erreur: 'Erreur interne d’Oblivion. Détail dans serveur.log.' });
+    });
+  });
+}
+
+/** Processus unique : le port sert de verrou, un second serveur s'arrête aussitôt. */
+export function lancerServeur(): void {
+  preparerDossier();
+  const nom = process.env.OBLIVION_MODELE ?? MODELE_DEFAUT;
+  // Le port est pris avant d'ouvrir la base : un perdant de la course n'y touche jamais.
+  let memoire: Memoire | undefined;
+  let dernier = Date.now();
+  const arreter = () => { serveur.close(); serveur.closeAllConnections(); memoire?.fermer(); process.exit(0); };
+  const porte = createServer();
+  let serveur = porte;
+  porte.once('error', (e: NodeJS.ErrnoException) => {
+    if (e.code === 'EADDRINUSE') { console.error(`Port ${PORT} déjà pris.`); process.exit(3); }
+    throw e;
+  });
+  porte.on('request', () => { dernier = Date.now(); });
+  porte.listen(PORT, '127.0.0.1', () => {
+    memoire = new Memoire(BASE, { encodeur: () => chargerEncodeur(nom, MODELES_CACHE) });
+    const api = creerServeur({ memoire, jeton: jeton(), port: PORT, base: BASE, arreter });
+    porte.on('request', (q, r) => api.emit('request', q, r));
+    serveur = porte;
+    console.log(`${new Date().toISOString()} Oblivion ${VERSION} écoute sur http://127.0.0.1:${PORT}`);
+    void memoire.prechauffer().then((e) => {
+      if (!e) return console.error('Modèle indisponible :', memoire!.erreurModele);
+      console.log('Modèle prêt :', e.id);
+      return memoire!.indexer().then(() => undefined);
+    });
+  });
+  // Sans demande pendant une heure, on rend la mémoire vive ; le prochain appel relance tout.
+  if (REPOS_MS > 0) setInterval(() => { if (Date.now() - dernier > REPOS_MS) arreter(); }, 60_000).unref();
+  process.on('SIGINT', arreter);
+  process.on('SIGTERM', arreter);
+}
