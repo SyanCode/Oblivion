@@ -7,6 +7,7 @@ const AIDE = `Oblivion, la mémoire de Claude
 
   installer [--appliquer]          prépare Claude Code et Claude Desktop
   mcp                              serveur MCP en stdio (lancé par Claude)
+  ouvrir [--sans-navigateur]       ouvre le cerveau dans le navigateur
   serveur                          serveur local au premier plan
   arreter                          arrête le serveur local
   etat                             taille de la mémoire et tokens servis
@@ -28,7 +29,7 @@ async function lireEntree(): Promise<string> {
 async function principal(): Promise<void> {
   const { positionals: [commande, ...reste], values } = parseArgs({
     allowPositionals: true,
-    options: { appliquer: { type: 'boolean' }, remplacer: { type: 'boolean' }, limite: { type: 'string' }, budget: { type: 'string' } },
+    options: { appliquer: { type: 'boolean' }, remplacer: { type: 'boolean' }, 'sans-navigateur': { type: 'boolean' }, limite: { type: 'string' }, budget: { type: 'string' } },
   });
   // Imports à la demande : le relais MCP et le hook ne chargent que le nécessaire.
   const client = () => import('./client.js');
@@ -37,6 +38,12 @@ async function principal(): Promise<void> {
   switch (commande) {
     case 'mcp': return (await import('./mcp.js')).lancerMcp();
     case 'serveur': return (await import('./serveur.js')).lancerServeur();
+    case 'ouvrir': {
+      const c = await client();
+      const url = await c.adresseInterface();
+      if (!values['sans-navigateur']) c.ouvrirNavigateur(url);
+      return console.log(`Le cerveau est ici : ${url}\nCe lien marche une seule fois, pendant deux minutes. Ensuite, ce navigateur s'en souvient.`);
+    }
     case 'installer': return console.log((await import('./installer.js')).installer(!!values.appliquer));
     case 'hook': {
       // Une panne d'Oblivion ne doit jamais gêner l'ouverture d'une session.

@@ -10,10 +10,11 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsc -b && npm run build -w @oblivion/app",
     "test": "npm run build && vitest run",
     "eval": "npm run build && node eval/evaluer.mjs",
     "perf": "npm run build && node eval/perf.mjs",
+    "ouvrir": "node packages/server/dist/cli.js ouvrir",
     "oblivion": "node packages/server/dist/cli.js"
   },
   "devDependencies": {

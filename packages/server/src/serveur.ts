@@ -4,6 +4,7 @@ import { copyFileSync, existsSync } from 'node:fs';
 import { chargerEncodeur, ErreurOblivion, exporterJson, exporterMarkdown, importerJson, Memoire, MODELE_DEFAUT, type Contexte } from '@oblivion/core';
 import { z } from 'zod';
 import { BASE, jeton, MODELES_CACHE, PORT, preparerDossier, VERSION } from './chemins.js';
+import { creerInterface } from './interface.js';
 import { OUTILS } from './outils.js';
 
 const REPOS_MS = Number(process.env.OBLIVION_REPOS_MIN ?? 60) * 60_000;
@@ -21,11 +22,12 @@ async function lireJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   catch { throw new ErreurOblivion('JSON illisible.'); }
 }
 
-export interface OptionsServeur { memoire: Memoire; jeton: string; port: number; base?: string; arreter?: () => void }
+export interface OptionsServeur { memoire: Memoire; jeton: string; port: number; base?: string; arreter?: () => void; app?: string }
 
-/** API locale : écoute sur 127.0.0.1 seulement, jeton obligatoire, aucune origine web acceptée. */
+/** API locale : écoute sur 127.0.0.1 seulement, jeton obligatoire, aucune autre origine web acceptée. */
 export function creerServeur(o: OptionsServeur): Server {
   const attendu = Buffer.from(`Bearer ${o.jeton}`);
+  const ui = creerInterface(o.memoire, o.jeton, o.app);
   const admin: Record<string, (p: Record<string, unknown>) => unknown> = {
     mesures: () => o.memoire.mesures(),
     journal: (p) => o.memoire.journal(Math.min(Number(p.limite) || 30, 500)),
@@ -42,6 +44,7 @@ export function creerServeur(o: OptionsServeur): Server {
       void o.memoire.indexer();
       return { ...r, copie };
     },
+    code: () => ({ code: ui.nouveauCode() }),
     arreter: () => { setImmediate(() => o.arreter?.()); return { ok: true }; },
   };
 
@@ -53,8 +56,13 @@ export function creerServeur(o: OptionsServeur): Server {
     void (async () => {
       // Le contrôle de Host bloque le DNS rebinding, celui d'Origin les pages web.
       const hote = (req.headers.host ?? '').replace(/:\d+$/, '');
-      if ((hote !== '127.0.0.1' && hote !== 'localhost') || req.headers.origin) return envoyer(403, { erreur: 'Origine refusée.' });
-      if (req.url === '/sante') return envoyer(200, { oblivion: VERSION, pid: process.pid });
+      const chemin = (req.url ?? '/').split('?')[0]!;
+      const origine = req.headers.origin;
+      const pourUi = req.method === 'GET' || chemin.startsWith('/ui/');
+      if ((hote !== '127.0.0.1' && hote !== 'localhost') || (origine && !(pourUi && origine === `http://${req.headers.host}`))) return envoyer(403, { erreur: 'Origine refusée.' });
+      if (chemin === '/sante') return envoyer(200, { oblivion: VERSION, pid: process.pid });
+      if (req.method === 'GET') return ui.fichier(chemin, res) || envoyer(404, { erreur: 'Chemin inconnu.' });
+      if (chemin.startsWith('/ui/')) return await ui.traiter(chemin.slice(4), req, res, lireJson, envoyer);
       const recu = Buffer.from(req.headers.authorization ?? '');
       if (recu.length !== attendu.length || !timingSafeEqual(recu, attendu)) return envoyer(401, { erreur: 'Jeton absent ou invalide.' });
       if (req.method !== 'POST') return envoyer(405, { erreur: 'POST attendu.' });
@@ -82,7 +90,7 @@ export function lancerServeur(): void {
   const nom = process.env.OBLIVION_MODELE ?? MODELE_DEFAUT;
   // Le port est pris avant d'ouvrir la base : un perdant de la course n'y touche jamais.
   let memoire: Memoire | undefined;
-  let dernier = Date.now();
+  let dernier = Date.now(), enCours = 0;
   const arreter = () => { serveur.close(); serveur.closeAllConnections(); memoire?.fermer(); process.exit(0); };
   const porte = createServer();
   let serveur = porte;
@@ -90,11 +98,15 @@ export function lancerServeur(): void {
     if (e.code === 'EADDRINUSE') { console.error(`Port ${PORT} déjà pris.`); process.exit(3); }
     throw e;
   });
-  porte.on('request', () => { dernier = Date.now(); });
   porte.listen(PORT, '127.0.0.1', () => {
     memoire = new Memoire(BASE, { encodeur: () => chargerEncodeur(nom, MODELES_CACHE) });
     const api = creerServeur({ memoire, jeton: jeton(), port: PORT, base: BASE, arreter });
-    porte.on('request', (q, r) => api.emit('request', q, r));
+    // Une interface ouverte garde une connexion : elle compte comme une activité tant qu'elle dure.
+    porte.on('request', (q, r) => {
+      dernier = Infinity; enCours++;
+      r.once('close', () => { if (!--enCours) dernier = Date.now(); });
+      api.emit('request', q, r);
+    });
     serveur = porte;
     console.log(`${new Date().toISOString()} Oblivion ${VERSION} écoute sur http://127.0.0.1:${PORT}`);
     void memoire.prechauffer().then((e) => {

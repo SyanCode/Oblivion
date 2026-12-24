@@ -1,0 +1,88 @@
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { aller, annuler, changer, lire, remonter, useEtat } from '../etat';
+import { chargerAnatomie, type Anatomie } from '../scene/anatomie';
+import { Direct } from './Direct';
+import { Fiche } from './Fiche';
+import { Liste } from './Liste';
+import { nombre } from './mots';
+import { Palette } from './Palette';
+import { VoletZone } from './VoletZone';
+
+const Cerveau = lazy(() => import('../scene/Cerveau'));
+const webgl = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
+
+/** Si la 3D tombe, la mémoire reste lisible en liste. */
+class Garde extends Component<{ children: ReactNode; siErreur: () => void }, { ko: boolean }> {
+  state = { ko: false };
+  static getDerivedStateFromError() { return { ko: true }; }
+  componentDidCatch(e: unknown) { console.error(e); this.props.siErreur(); }
+  render() { return this.state.ko ? null : this.props.children; }
+}
+
+export function App() {
+  const phase = useEtat((e) => e.phase), vue = useEtat((e) => e.vue), palette = useEtat((e) => e.palette), liste = useEtat((e) => e.liste), nb = useEtat((e) => e.neurones.size);
+  const [anatomie, setAnatomie] = useState<Anatomie | null>(null), [sans3d, setSans3d] = useState(!webgl);
+  useEffect(() => { if (webgl) chargerAnatomie().then(setAnatomie, () => setSans3d(true)); }, []);
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (lire().phase === 'pret') changer({ palette: !lire().palette }); }
+      // Un formulaire ouvert traite Échap lui-même, une fenêtre aussi.
+      else if (e.key === 'Escape' && !e.defaultPrevented && !lire().palette && !lire().liste) remonter();
+    };
+    addEventListener('keydown', f);
+    return () => removeEventListener('keydown', f);
+  }, []);
+  const pret = phase === 'pret';
+  return (
+    <>
+      <header>
+        <button className="marque" onClick={() => aller({ type: 'ensemble' })} aria-label="Oblivion, revenir au cerveau entier">Oblivion</button>
+        {pret && <button className="cherche" onClick={() => changer({ palette: true })} aria-keyshortcuts="Control+K"><span>Chercher un souvenir</span><kbd>Ctrl K</kbd></button>}
+        {pret && <Compteur />}
+      </header>
+      {!sans3d && anatomie && <Garde siErreur={() => setSans3d(true)}><Suspense><Cerveau anatomie={anatomie} /></Suspense></Garde>}
+      <main>
+        {phase === 'charge' && <p className="etat discret" role="status">La mémoire s’ouvre…</p>}
+        {phase === 'refuse' && <Message titre="Ce navigateur n’est pas encore relié">
+          <p>Pour protéger ta mémoire, l’interface s’ouvre depuis ton ordinateur. Dans un terminal, dans le dossier d’Oblivion, lance :</p>
+          <code>npm run ouvrir</code>
+        </Message>}
+        {phase === 'erreur' && <Message titre="Oblivion ne répond pas">
+          <p>Le serveur local est arrêté. Cette page se reconnecte toute seule dès qu’il revient. Pour le relancer, dans le dossier d’Oblivion :</p>
+          <code>npm run ouvrir</code>
+        </Message>}
+        {pret && vue.type === 'ensemble' && (nb ? <Direct /> : <Message titre="Aucun souvenir pour l’instant">
+          <p>Parle à Claude d’un projet, d’un choix ou d’une habitude. Le premier souvenir éclairera sa zone.</p>
+        </Message>)}
+        {pret && vue.type === 'zone' && <VoletZone key={vue.zone} zone={vue.zone} />}
+        {pret && vue.type === 'neurone' && <Fiche key={vue.id} id={vue.id} />}
+      </main>
+      {pret && <footer>
+        {vue.type !== 'ensemble' && <button className="lien" onClick={remonter}>Remonter <kbd>Échap</kbd></button>}
+        <button className="lien" onClick={() => changer({ liste: true })}>Voir en liste</button>
+      </footer>}
+      {pret && palette && <Palette />}
+      {pret && (liste || (sans3d && vue.type === 'ensemble')) && <Liste seule={sans3d} />}
+      <Avis />
+    </>
+  );
+}
+
+const Message = ({ titre, children }: { titre: string; children: ReactNode }) => <section className="direct"><h1>{titre}</h1>{children}</section>;
+
+function Compteur() {
+  const rappel = useEtat((e) => e.rappel), total = useEtat((e) => e.total);
+  return rappel
+    ? <p className="compteur"><b>{nombre(rappel.tokens)}</b>tokens servis sur {nombre(total.tokens)} en mémoire</p>
+    : <p className="compteur"><b>{nombre(total.tokens)}</b>tokens en mémoire</p>;
+}
+
+function Avis() {
+  const avis = useEtat((e) => e.avis), enLigne = useEtat((e) => e.enLigne), phase = useEtat((e) => e.phase);
+  return (
+    <div className="avis" role="status">
+      {phase === 'pret' && !enLigne && <p className="coupe">Connexion perdue. Je réessaie.</p>}
+      {avis && <p className={avis.erreur ? 'erreur' : ''}>{avis.texte}{avis.annuler !== undefined && <button className="lien" onClick={() => void annuler(avis.annuler!)}>Annuler</button>}</p>}
+    </div>
+  );
+}

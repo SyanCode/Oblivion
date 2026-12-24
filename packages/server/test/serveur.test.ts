@@ -83,6 +83,63 @@ describe('API locale', () => {
   });
 });
 
+describe('interface', () => {
+  const base = `http://127.0.0.1:${port}`;
+  const poste = (chemin: string, corps: object, cle = '', o: RequestInit = {}) =>
+    fetch(`${base}/ui/${chemin}`, { method: 'POST', body: JSON.stringify(corps), ...o, headers: { authorization: `Bearer ${cle}`, ...(o.headers as object) } });
+  const relier = async () => {
+    const code = /#code=(\w+)/.exec((await lancer(['ouvrir', '--sans-navigateur'])).sortie)![1]!;
+    return { code, cle: ((await (await poste('entrer', { code })).json()) as { cle: string }).cle };
+  };
+
+  it('relie un navigateur avec un code qui ne sert qu’une fois, limité à l’interface', async () => {
+    const { code, cle } = await relier();
+    expect(cle).toMatch(/^[0-9a-f]{64}$/);
+    expect((await poste('entrer', { code })).status).toBe(401);
+    expect((await poste('graphe', {})).status).toBe(401);
+    expect((await poste('graphe', {}, cle)).status).toBe(200);
+    expect(await brut({ authorization: `Bearer ${cle}` })).toBe(401);
+    expect(await brut({ authorization: `Bearer ${cle}` }, '/admin/exporter')).toBe(401);
+    expect((await poste('ecrire', { outil: 'remember', parametres: {} }, cle)).status).toBe(422);
+  });
+  it('n’accepte que sa propre origine et ne sert que ses fichiers', async () => {
+    const { cle } = await relier();
+    const st = (h: Record<string, string>) => brut({ authorization: `Bearer ${cle}`, ...h }, '/ui/graphe');
+    expect(await st({ origin: base })).toBe(200);
+    expect(await st({ origin: 'https://exemple.fr' })).toBe(403);
+    expect(await st({ origin: `http://localhost:${port}` })).toBe(403);
+    const page = await fetch(base);
+    expect(page.status).toBe(200);
+    expect(page.headers.get('content-security-policy')).toContain("default-src 'none'");
+    expect((await fetch(`${base}/..%2f..%2fpackage.json`)).status).toBe(404);
+    expect((await fetch(`${base}/jeton`)).status).toBe(404);
+  });
+  it('diffuse en direct ce que fait Claude, puis laisse corriger et annuler', async () => {
+    const { cle } = await relier();
+    const stop = new AbortController();
+    const lecteur = (await poste('flux', {}, cle, { signal: stop.signal })).body!.pipeThrough(new TextDecoderStream()).getReader();
+    let tampon = '';
+    const attendre = async (action: string) => {
+      for (;;) {
+        for (let i; (i = tampon.indexOf('\n')) >= 0;) {
+          const m = JSON.parse(tampon.slice(0, i)); tampon = tampon.slice(i + 1);
+          if (m.evenement?.action === action) return m;
+        }
+        tampon += (await lecteur.read()).value ?? '';
+      }
+    };
+    await a.outil('recall', { question: 'où en est la boulangerie' });
+    expect(await attendre('recall')).toMatchObject({ evenement: { resume: 'où en est la boulangerie', neurones: [1] }, neurones: [{ id: 1 }] });
+    const r = await (await poste('ecrire', { outil: 'revise', parametres: { id: 'n1', mode: 'corriger', motif: 'essai', titre: 'Autre titre' } }, cle)).json() as { evenement: number };
+    expect((await attendre('revise')).neurones[0].titre).toBe('Autre titre');
+    expect((await poste('annuler', { id: r.evenement }, cle)).status).toBe(200);
+    expect((await attendre('annulation')).neurones[0].titre).toBe('Projet Fournil');
+    const f = await (await poste('fiche', { id: 'n1' }, cle)).json() as any;
+    expect(f.evenements.find((e: any) => e.action === 'revise')).toMatchObject({ annule: true, change: [{ champ: 'titre', avant: 'Projet Fournil' }] });
+    stop.abort();
+  });
+});
+
 describe('ligne de commande', () => {
   it('le hook écrit le résumé et ne plante jamais', async () => {
     const r = await lancer(['hook'], '{"session_id":"abc"}');

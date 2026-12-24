@@ -54,6 +54,18 @@ export async function admin<T>(nom: string, p: unknown = {}): Promise<T> {
   return poster<T>(`admin/${nom}`, p);
 }
 
+/** Adresse de l'interface, avec un code à usage unique : le jeton ne passe jamais par le navigateur. */
+export async function adresseInterface(): Promise<string> {
+  const { code } = await admin<{ code: string }>('code');
+  return `${URL_BASE}/#code=${code}`;
+}
+
+export function ouvrirNavigateur(url: string): void {
+  const [cmd, args] = process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]] as const
+    : process.platform === 'darwin' ? ['open', [url]] as const : ['xdg-open', [url]] as const;
+  spawn(cmd, args, { detached: true, stdio: 'ignore' }).on('error', () => undefined).unref();
+}
+
 export async function appeler(nom: string, contexte: Contexte, parametres: unknown): Promise<Reponse> {
   await assurerServeur();
   return poster<Reponse>(`outil/${nom}`, { contexte, parametres });

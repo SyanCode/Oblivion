@@ -2,7 +2,9 @@
 
 Le second cerveau de Claude : une mémoire locale où il écrit ses souvenirs et leurs liens, puis va chercher seulement ce qui lui sert.
 
-État : phase 1 terminée (mémoire et outils MCP). L'interface 3D arrive dans les phases suivantes.
+L'application montre cette mémoire comme un cerveau en 3D : une zone par type de souvenir, qui s'éclaire en direct quand Claude se souvient.
+
+État : mémoire, outils MCP et interface 3D terminés. Restent la sauvegarde quotidienne, un démarrage plus simple sous Windows et le curseur temporel.
 
 ## Installer sous Windows 11
 
@@ -29,6 +31,14 @@ Au premier lancement, le modèle de langue se télécharge (environ 200 Mo). En 
 ### Texte à coller dans les préférences de l'app Claude
 
 > J'ai une mémoire durable, Oblivion. Au début d'une conversation, appelle `wake`. Dès que j'évoque un projet, une personne ou une décision, appelle `recall` avant de me demander des explications. Enregistre de toi-même avec `remember` mes décisions et leurs raisons, mes préférences, les faits durables et les méthodes qui marchent, en les reliant à l'existant. Si une info change, utilise `revise`. Ignore le bavardage et n'enregistre jamais de secret.
+
+## Ouvrir le cerveau
+
+```powershell
+npm run ouvrir
+```
+
+Le navigateur s'ouvre sur `http://127.0.0.1:4747` avec un lien valable une fois. Il reste relié ensuite. `Ctrl+K` cherche un souvenir, `Échap` remonte, « Voir en liste » donne tout au clavier sans la 3D. Chaque action faite depuis l'interface s'annule.
 
 ## Outils donnés à Claude
 
@@ -73,6 +83,10 @@ Dans un conteneur Linux à 4 cœurs, le 24 décembre 2026.
 | `recall` avec 5 000 neurones et 20 000 synapses | 300 ms | médiane 86 ms, p95 149 ms |
 
 Question ratée : « Est-ce qu'on installe une bibliothèque pour ça ? », trop vague hors contexte. Les questions et la mémoire de test ont été écrites par la même main : l'usage réel sera plus dur. Les dix questions sans réponse ont servi à régler le seuil, leur score est donc optimiste.
+
+Interface avec 5 000 neurones et 20 000 synapses, dans le même conteneur : prête en 7 s, 6 ms de calcul processeur par image. La fluidité sur une vraie carte graphique n'a pas été mesurée.
+
+Les données d'anatomie viennent de FreeSurfer et de l'atlas ICBM ; leurs licences sont dans [LICENCES.txt](packages/app/anatomie/LICENCES.txt).
 
 ```bash
 npm test

@@ -62,6 +62,7 @@ export class Memoire {
   private file: Promise<unknown> = Promise.resolve();
   /** Par session : chemin de synapses qui a mené à chaque neurone rappelé. */
   private traces = new Map<string, Map<number, number[]>>();
+  private ecouteurs = new Set<(e: Evenement) => void>();
 
   constructor(chemin: string, private options: OptionsMemoire = {}) {
     this.db = ouvrirBase(chemin);
@@ -71,6 +72,12 @@ export class Memoire {
   }
 
   fermer(): void { this.db.close(); }
+
+  /** Prévient à chaque nouvelle action du journal, une fois sa transaction terminée. Renvoie de quoi se désabonner. */
+  ecouter(f: (e: Evenement) => void): () => void {
+    this.ecouteurs.add(f);
+    return () => { this.ecouteurs.delete(f); };
+  }
 
   // ───────────────────────── Modèle et index ─────────────────────────
 
@@ -182,6 +189,11 @@ export class Memoire {
          ON CONFLICT (id) DO UPDATE SET dernier = @le, appels = appels + 1, tokens = tokens + @t, client = coalesce(@c, client)`,
       ).run({ s: ctx.session, c: ctx.client ?? null, le, t: tokens });
     }
+    // Les transactions sont synchrones : ici elles sont validées, ou annulées et la ligne n'existe pas.
+    if (this.ecouteurs.size) queueMicrotask(() => {
+      const e = this.db.open ? this.evenement(id) : undefined;
+      if (e) for (const f of this.ecouteurs) f(e);
+    });
     return id;
   }
 
