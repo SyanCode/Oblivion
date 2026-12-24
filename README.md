@@ -6,7 +6,7 @@ L'application montre cette mémoire comme un cerveau en 3D : une zone par type d
 
 Jarvis, intégré à l'application, exécute des tâches sur l'ordinateur à la voix ou au clavier, avec cette mémoire.
 
-État : mémoire, outils MCP, interface 3D, Jarvis et application de bureau écrits. L'application n'a pas encore été essayée sous Windows. Restent la sauvegarde quotidienne et le curseur temporel.
+État : mémoire, outils MCP, interface 3D, Jarvis et application de bureau écrits. À chaque envoi sur `main`, GitHub installe l'application sous Windows, l'ouvre et y fait travailler Jarvis au clavier et à la voix, face à un faux Claude local. Un vrai micro et la lecture en français restent à essayer. Restent la sauvegarde quotidienne et le curseur temporel.
 
 ## Installer sous Windows 11
 
