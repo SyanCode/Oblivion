@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { fauxClaude } from './faux-claude.mjs';
 
 const { _electron } = createRequire(import.meta.url)(process.env.PLAYWRIGHT ?? 'playwright-core');
-const electron = createRequire(import.meta.url)('electron'), bureau = fileURLToPath(new URL('..', import.meta.url)), cli = fileURLToPath(new URL('../../server/dist/cli.js', import.meta.url));
+const electron = createRequire(import.meta.url)('electron'), bureau = resolve(fileURLToPath(new URL('..', import.meta.url))), cli = fileURLToPath(new URL('../../server/dist/cli.js', import.meta.url));
 const sortie = resolve(process.argv[2] ?? 'essai-sortie'), wav = process.argv[3] && resolve(process.argv[3]), win = process.platform === 'win32';
 mkdirSync(sortie, { recursive: true });
 let rates = 0;
@@ -25,8 +25,9 @@ async function scene(nom, port, plus, f) {
   // Une session Claude déjà ouverte sur la machine ne doit pas servir à l'essai.
   const propre = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC)/.test(k)));
   const env = { ...propre, OBLIVION_DOSSIER: mem, OBLIVION_PORT: String(port), OBLIVION_NODE: process.execPath, ...(await plus(atelier, racine)) };
-  const app = await _electron.launch({ executablePath: electron, env, args: [...(win ? [] : ['--no-sandbox']), '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
-    '--use-fake-device-for-media-stream', ...(wav ? [`--use-file-for-fake-audio-capture=${wav}%noloop`] : []), `--user-data-dir=${profil}`, bureau] });
+  const app = await _electron.launch({ timeout: 60_000, executablePath: electron, env, args: [...(win ? [] : ['--no-sandbox']), '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
+    '--use-fake-device-for-media-stream', ...(wav ? [`--use-file-for-fake-audio-capture=${wav}%noloop`] : []), `--user-data-dir=${profil}`, bureau] }).catch((e) => { dire(`${nom} : l’application s’ouvre`, false, e.message); });
+  if (!app) return;
   const p = await app.firstWindow(), erreurs = [];
   p.on('pageerror', (e) => erreurs.push(e.message));
   try {
