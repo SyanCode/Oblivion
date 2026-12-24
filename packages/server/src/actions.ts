@@ -17,6 +17,8 @@ const DELICAT = [
   /\b(format|format-volume|diskpart|mkfs\S*|dd|cipher)\b/i, /\b(shutdown|reboot|stop-computer|restart-computer|taskkill|kill|pkill|stop-process|stop-service)\b/i,
   /\b(reg|regedit|setx|schtasks|sc|sc\.exe|bcdedit|net|netsh|icacls|takeown|chmod|chown|sudo|runas|su)\b/i, /\bHK(LM|CU|EY)/i,
   /\b(set-executionpolicy|set-itemproperty|new-itemproperty|register-scheduledtask|invoke-\w+|iex|iwr|irm|start-bitstransfer|send-mailmessage|encodedcommand)\b|\s-e(nc?|c)?\s/i,
+  // Écraser, déplacer, ou lancer du code écrit dans la commande même.
+  /(?<![>&\d])>(?![>&])\s*(?!\/dev\/null|\$null|nul\b)/i, /\b(mv|move|move-item|mi|ren|rename-item|out-file|set-content)\b/i, /\b(python3?|py|node|deno|bun|perl|ruby|php|cmd|powershell|pwsh|bash|sh)(\.exe)?\s+(-\S+\s+)*(-c|-e|-p|--eval|\/c|-command)\b/i,
   /\b(curl|wget|ssh|scp|sftp|ftp|rsync|nc|telnet|eval)\b/i, /\bgit\s+(\S+\s+)*?(push|reset|clean|checkout|restore|rebase|branch\s+-D|filter-\S+|stash)\b/i,
   /\b(npm|pnpm|yarn|pip3?|winget|choco|scoop|apt|apt-get|brew|cargo|npx|docker|gh|az|aws|gcloud)\b/i, /\|\s*(ba|z|k)?sh\b|\|\s*(pwsh|powershell|cmd)\b/i,
 ];

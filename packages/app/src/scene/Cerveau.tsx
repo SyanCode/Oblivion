@@ -6,6 +6,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { aller, changer, lire, useEtat } from '../etat';
+import { niveau } from '../jarvis/voix';
+import { bureau } from '../jarvis/bureau';
 import { ZONES } from '../types';
 import { Etiquettes } from '../ui/Etiquettes';
 import type { Anatomie } from './anatomie';
@@ -29,7 +31,7 @@ function Scene({ anatomie }: { anatomie: Anatomie }) {
   const pilote = useMemo(() => new Pilote(camera as PerspectiveCamera, gl.domElement), [camera, gl]);
   const jour = useEtat((e) => e.neurones);
   const anneau = useMemo(() => dessinerAnneau([...jour.values()]), [version, new Date().getDate()]);
-  const derniere = useRef(''), mesure = useRef({ n: 0, t: 0, lent: 0 });
+  const derniere = useRef(''), mesure = useRef({ n: 0, t: 0, lent: 0 }), souffle = useRef({ base: U.naissance.value, voix: 0 });
 
   useMemo(() => { monde.anatomie = anatomie; monde.reseau = reseau; reseau.charger(lire()); }, [anatomie, reseau, version]);
   useEffect(() => { if (liens.current) liens.current.geometry = reseau.liens; }, [reseau, version]);
@@ -64,7 +66,12 @@ function Scene({ anatomie }: { anatomie: Anatomie }) {
     U.t.value = fixe ? (e.onde ? e.onde.t0 + 40 : 0) : t;
     pilote.avancer(dt, size.width, size.height);
     U.plongee.value = pilote.plongee;
-    U.naissance.value = glisser(U.naissance.value, e.phase === 'pret' ? 1 : 0.35, dt, 1.6);
+    // Le cerveau s'éclaire avec la voix : la tienne, puis celle de Jarvis.
+    const s = souffle.current;
+    s.base = glisser(s.base, e.phase === 'pret' ? 1 : 0.35, dt, 1.6);
+    s.voix += ((fixe ? 0 : niveau.v) - s.voix) * (1 - Math.exp(-dt * 9));
+    if (e.micro.parle) niveau.v *= Math.exp(-dt * 4);
+    U.naissance.value = s.base * (1 + 0.55 * s.voix);
     const zoneVue = e.vue.type === 'zone' ? e.vue.zone : e.vue.type === 'neurone' ? e.neurones.get(e.vue.id)?.zone : undefined;
     U.eclat.value = glisser(U.eclat.value, e.vue.type === 'zone' ? 0.45 : 1, dt, 4);
     U.survol.value = glisser(U.survol.value, e.survol && !zoneVue ? 1 : 0, dt, 7);
@@ -72,14 +79,14 @@ function Scene({ anatomie }: { anatomie: Anatomie }) {
     reseau.avancer(t, dt, fixe);
     corps.current!.visible = pilote.plongee < 1; verre.current!.visible = pilote.plongee > 0;
     matieres.opaque.depthWrite = pilote.plongee < 0.5;
-    (anneau.trait.material as LineBasicMaterial).opacity = (1 - pilote.plongee) * U.naissance.value; anneau.trait.visible = pilote.plongee < 1;
+    (anneau.trait.material as LineBasicMaterial).opacity = (1 - pilote.plongee) * s.base; anneau.trait.visible = pilote.plongee < 1;
     image.halo.strength = 0.38 - 0.06 * pilote.plongee;
     const v = new Vector3();
-    for (const s of suivis) {
-      const p = s.lieu();
+    for (const suivi of suivis) {
+      const p = suivi.lieu();
       if (!p) continue;
       v.copy(p).project(camera);
-      s.maj((v.x + 1) / 2 * size.width, (1 - v.y) / 2 * size.height, p.x * camera.position.x + p.z * camera.position.z > -900);
+      suivi.maj((v.x + 1) / 2 * size.width, (1 - v.y) / 2 * size.height, p.x * camera.position.x + p.z * camera.position.z > -900);
     }
     for (const f of apres) f();
     image.c.render(dt);
@@ -113,7 +120,8 @@ export default function Cerveau({ anatomie }: { anatomie: Anatomie }) {
   const [reperes, setReperes] = useState<ReturnType<typeof dessinerAnneau>['reperes']>([]);
   changerReperes = setReperes;
   const depart = useRef<[number, number]>([0, 0]);
-  useEffect(() => { const f = () => setActif(!document.hidden); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
+  // L'application Windows écoute aussi fenêtre fermée : elle dit elle-même quand dessiner.
+  useEffect(() => { bureau?.surVisible(setActif); const f = () => setActif(!document.hidden); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
 
   /** Le neurone visible le plus proche du pointeur, à 16 pixels près. */
   const viser = (x: number, y: number): number => {

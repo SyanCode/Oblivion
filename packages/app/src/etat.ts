@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import { entrer, ErreurApi, poster, suivre } from './api';
 import { propager, type Onde } from './onde';
-import { ZONES, type Evenement, type Graphe, type Message, type Neurone, type Synapse, type Total, type Zone } from './types';
+import { microInitial, suivreJarvis, type Micro } from './jarvis/voix';
+import { ZONES, type EtatJarvis, type Evenement, type Graphe, type Message, type Neurone, type Synapse, type Total, type Zone } from './types';
 
-export type Vue = { type: 'ensemble' } | { type: 'zone'; zone: Zone } | { type: 'neurone'; id: number };
+export type Vue = { type: 'ensemble' } | { type: 'zone'; zone: Zone } | { type: 'neurone'; id: number } | { type: 'jarvis' };
 export interface Etat {
   phase: 'charge' | 'pret' | 'refuse' | 'erreur';
   erreur: string;
@@ -23,11 +24,13 @@ export interface Etat {
   palette: boolean;
   liste: boolean;
   avis: { texte: string; annuler?: number; erreur?: boolean } | null;
+  jarvis: EtatJarvis | null;
+  micro: Micro;
 }
 
 let etat: Etat = {
   phase: 'charge', erreur: '', enLigne: false, neurones: new Map(), synapses: new Map(), total: { neurones: 0, synapses: 0, tokens: 0 }, version: 0,
-  rappel: null, dernier: null, onde: null, vue: { type: 'ensemble' }, survol: null, vise: 0, palette: false, liste: false, avis: null,
+  rappel: null, dernier: null, onde: null, vue: { type: 'ensemble' }, survol: null, vise: 0, palette: false, liste: false, avis: null, jarvis: null, micro: microInitial,
 };
 const abonnes = new Set<() => void>();
 export const lire = () => etat;
@@ -37,10 +40,11 @@ export const useEtat = <T,>(choisir: (e: Etat) => T): T => useSyncExternalStore(
 
 // ───────── Navigation : l'adresse suit la vue, le bouton Précédent marche ─────────
 
-const adresse = (v: Vue) => (v.type === 'zone' ? `#zone-${v.zone}` : v.type === 'neurone' ? `#n${v.id}` : location.pathname + location.search);
+const adresse = (v: Vue) => (v.type === 'zone' ? `#zone-${v.zone}` : v.type === 'neurone' ? `#n${v.id}` : v.type === 'jarvis' ? '#jarvis' : location.pathname + location.search);
 function lireAdresse(): Vue {
   const n = /^#n(\d+)$/.exec(location.hash)?.[1];
   if (n) return { type: 'neurone', id: Number(n) };
+  if (location.hash === '#jarvis') return { type: 'jarvis' };
   const z = /^#zone-(\w+)$/.exec(location.hash)?.[1] as Zone;
   return ZONES.includes(z) ? { type: 'zone', zone: z } : { type: 'ensemble' };
 }
@@ -78,6 +82,7 @@ async function charger(): Promise<void> {
 }
 
 function recevoir(m: Message): void {
+  if (m.type === 'jarvis') { changer({ jarvis: m.etat }); return suivreJarvis(); }
   if (m.type !== 'evenement') return;
   const neurones = new Map(etat.neurones), synapses = new Map(etat.synapses);
   for (const n of m.neurones) if (n.supprime) neurones.delete(n.id); else neurones.set(n.id, n);

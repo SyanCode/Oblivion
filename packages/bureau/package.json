@@ -1,0 +1,9 @@
+{
+  "name": "@oblivion/bureau",
+  "version": "0.1.0",
+  "productName": "Oblivion",
+  "private": true,
+  "type": "module",
+  "main": "dist/principal.js",
+  "devDependencies": { "electron": "^45.8.2" }
+}

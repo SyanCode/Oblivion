@@ -15,9 +15,9 @@ const adoucir = (x: number) => (x < 0.5 ? 8 * x ** 4 : 1 - (-2 * x + 2) ** 4 / 2
 /** La caméra : vols entre les vues, rotation libre à la souris, léger balancement au repos. */
 export class Pilote {
   readonly ctl: OrbitControls;
-  private de = { cible: new Vector3(), s: new Spherical(), marge: 0 };
-  private vers = { cible: new Vector3(0, -8, 0), s: new Spherical(), marge: 0 };
-  private x = 1; private marge = 0; private geste = -1e3; private balance = 0; private taille = '';
+  private de = { cible: new Vector3(), s: new Spherical(), marge: 0, cote: 0 };
+  private vers = { cible: new Vector3(0, -8, 0), s: new Spherical(), marge: 0, cote: 0 };
+  private x = 1; private marge = 0; private cote = 0; private geste = -1e3; private balance = 0; private taille = '';
   plongee = 0;
 
   constructor(private readonly cam: PerspectiveCamera, toile: HTMLElement) {
@@ -35,7 +35,7 @@ export class Pilote {
     const v = e.vue, n = v.type === 'neurone' ? e.neurones.get(v.id) : undefined, zone = v.type === 'zone' ? v.zone : n?.zone;
     this.de.cible.copy(this.ctl.target);
     this.de.s.setFromVector3(this.cam.position.clone().sub(this.ctl.target));
-    this.de.marge = this.marge;
+    this.de.marge = this.marge; this.de.cote = this.cote;
     if (zone && monde.anatomie) {
       const c = monde.anatomie.centres[ZONES.indexOf(zone)]!, dir = new Vector3(...ANGLES[zone]).normalize();
       const lieu = n && monde.reseau?.lieu(n.id);
@@ -51,6 +51,8 @@ export class Pilote {
       this.vers.s.setFromVector3(new Vector3(-150, 104, 430));
     }
     this.vers.marge = zone ? 1 : 0;
+    // Jarvis parle à droite : le cerveau entier lui laisse la place.
+    this.vers.cote = v.type === 'jarvis' ? 1 : 0;
     // Le chemin le plus court autour du cerveau.
     const dt = this.vers.s.theta - this.de.s.theta;
     this.vers.s.theta = this.de.s.theta + Math.atan2(Math.sin(dt), Math.cos(dt));
@@ -64,6 +66,7 @@ export class Pilote {
       this.ctl.target.lerpVectors(this.de.cible, this.vers.cible, k);
       this.cam.position.setFromSpherical(s).add(this.ctl.target);
       this.marge = MathUtils.lerp(this.de.marge, this.vers.marge, k);
+      this.cote = MathUtils.lerp(this.de.cote, this.vers.cote, k);
       this.balance = 0;
       this.cam.lookAt(this.ctl.target);
     } else {
@@ -76,12 +79,12 @@ export class Pilote {
       this.ctl.update();
     }
     this.plongee = MathUtils.smoothstep(this.marge, 0.15, 0.85);
-    const petit = l < 900, cle = `${l},${h},${this.marge}`;
+    const petit = l < 900, cle = `${l},${h},${this.marge},${this.cote}`;
     if (cle !== this.taille) {
       this.taille = cle;
       this.cam.aspect = l / h; this.cam.zoom = petit ? Math.min(0.9, (l / h) * 0.95) : 1;
       if (petit) this.cam.setViewOffset(l, h, 0, h * 0.14, l, h);
-      else this.cam.setViewOffset(l, h, this.marge * l * 0.13, (1 - this.marge) * h * 0.012, l, h);
+      else this.cam.setViewOffset(l, h, (this.marge * 0.13 + this.cote * 0.15) * l, (1 - this.marge) * h * 0.012, l, h);
       this.cam.updateProjectionMatrix();
     }
     this.cam.updateMatrixWorld();

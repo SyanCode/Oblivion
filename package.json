@@ -14,6 +14,7 @@
     "test": "npm run build && vitest run",
     "eval": "npm run build && node eval/evaluer.mjs",
     "perf": "npm run build && node eval/perf.mjs",
+    "app": "node packages/bureau/dist/lancer.js",
     "ouvrir": "node packages/server/dist/cli.js ouvrir",
     "oblivion": "node packages/server/dist/cli.js"
   },

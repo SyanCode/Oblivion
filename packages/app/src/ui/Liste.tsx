@@ -19,6 +19,7 @@ export function Liste({ seule }: { seule: boolean }) {
       <div className="tete">
         <h1 id="titre-liste">Tous les souvenirs</h1>
         <input type="search" aria-label="Filtrer par titre" placeholder="Filtrer par titre" value={q} onChange={(e) => setQ(e.target.value)} />
+        {seule && <button className="lien" onClick={() => aller({ type: 'jarvis' })}>Parler à Jarvis</button>}
         {!seule && <button className="lien" onClick={() => d.current?.close()}>Revenir au cerveau <kbd>Échap</kbd></button>}
       </div>
       {seule && <p className="note">La 3D n’est pas disponible dans ce navigateur. Toute la mémoire reste accessible ici.</p>}

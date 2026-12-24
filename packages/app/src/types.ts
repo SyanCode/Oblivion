@@ -39,6 +39,11 @@ export interface Fiche {
   anciennes: (Neurone & { contenu: string; valide_du: string })[];
   evenements: (Evenement & { change: { champ: string; avant: string }[] })[];
 }
+export interface Etape { id: string; texte: string; etat: 'cours' | 'fait' | 'refus' | 'erreur' }
+export interface Tour { id: string; demande: string; texte: string; etapes: Etape[]; fini: boolean; erreur?: string; compte?: boolean }
+export interface Accord { id: string; texte: string; detail: string; delicate: boolean; fichier: boolean }
+export interface EtatJarvis { tours: Tour[]; accords: Accord[]; travaille: boolean; dossier: string }
 export type Message =
+  | { type: 'jarvis'; etat: EtatJarvis }
   | { type: 'pret' } | { type: 'battement' }
   | { type: 'evenement'; evenement: Evenement; neurones: Neurone[]; synapses: Synapse[]; total: Total };

@@ -3,6 +3,8 @@ import { aller, annuler, changer, lire, remonter, useEtat } from '../etat';
 import { chargerAnatomie, type Anatomie } from '../scene/anatomie';
 import { Direct } from './Direct';
 import { Fiche } from './Fiche';
+import { Jarvis } from './Jarvis';
+import { basculerMicro, couper, ouvrirBureau, taire } from '../jarvis/voix';
 import { Liste } from './Liste';
 import { nombre } from './mots';
 import { Palette } from './Palette';
@@ -26,10 +28,16 @@ export function App() {
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (lire().phase === 'pret') changer({ palette: !lire().palette }); }
+      else if (lire().phase !== 'pret' || e.defaultPrevented || lire().palette || lire().liste) return;
+      else if (e.key.toLowerCase() === 'j' && !e.ctrlKey && !e.altKey && !e.metaKey && !saisie(e.target)) { e.preventDefault(); aller({ type: 'jarvis' }); }
+      else if (e.key === ' ' && lire().vue.type === 'jarvis' && !saisie(e.target) && !(e.target as Element).closest?.('button,summary,a')) { e.preventDefault(); if (!e.repeat) basculerMicro(); }
+      else if (e.key === 'Escape' && lire().micro.parle) taire();
+      else if (e.key === 'Escape' && lire().micro.mode === 'phrase') couper();
       // Un formulaire ouvert traite Échap lui-même, une fenêtre aussi.
-      else if (e.key === 'Escape' && !e.defaultPrevented && !lire().palette && !lire().liste) remonter();
+      else if (e.key === 'Escape') remonter();
     };
     addEventListener('keydown', f);
+    ouvrirBureau();
     return () => removeEventListener('keydown', f);
   }, []);
   const pret = phase === 'pret';
@@ -55,10 +63,12 @@ export function App() {
           <p>Parle à Claude d’un projet, d’un choix ou d’une habitude. Le premier souvenir éclairera sa zone.</p>
         </Message>)}
         {pret && vue.type === 'zone' && <VoletZone key={vue.zone} zone={vue.zone} />}
+        {pret && vue.type === 'jarvis' && <Jarvis />}
         {pret && vue.type === 'neurone' && <Fiche key={vue.id} id={vue.id} />}
       </main>
       {pret && <footer>
         {vue.type !== 'ensemble' && <button className="lien" onClick={remonter}>Remonter <kbd>Échap</kbd></button>}
+        {vue.type !== 'jarvis' && <button className="lien" onClick={() => aller({ type: 'jarvis' })} aria-keyshortcuts="J">Parler à Jarvis <kbd>J</kbd></button>}
         <button className="lien" onClick={() => changer({ liste: true })}>Voir en liste</button>
       </footer>}
       {pret && palette && <Palette />}
@@ -68,6 +78,7 @@ export function App() {
   );
 }
 
+const saisie = (c: EventTarget | null) => c instanceof HTMLElement && !!c.closest('input,textarea,dialog');
 const Message = ({ titre, children }: { titre: string; children: ReactNode }) => <section className="direct"><h1>{titre}</h1>{children}</section>;
 
 function Compteur() {
@@ -79,9 +90,11 @@ function Compteur() {
 
 function Avis() {
   const avis = useEtat((e) => e.avis), enLigne = useEtat((e) => e.enLigne), phase = useEtat((e) => e.phase);
+  const attend = useEtat((e) => !!e.jarvis?.accords.length && e.vue.type !== 'jarvis');
   return (
     <div className="avis" role="status">
       {phase === 'pret' && !enLigne && <p className="coupe">Connexion perdue. Je réessaie.</p>}
+      {attend && <p>Jarvis attend ton accord.<button className="lien" onClick={() => aller({ type: 'jarvis' })}>Voir</button></p>}
       {avis && <p className={avis.erreur ? 'erreur' : ''}>{avis.texte}{avis.annuler !== undefined && <button className="lien" onClick={() => void annuler(avis.annuler!)}>Annuler</button>}</p>}
     </div>
   );
