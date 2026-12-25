@@ -34,6 +34,19 @@ Au premier lancement, le modèle de langue se télécharge (environ 200 Mo). En 
 
 > J'ai une mémoire durable, Oblivion. Au début d'une conversation, appelle `wake`. Dès que j'évoque un projet, une personne ou une décision, appelle `recall` avant de me demander des explications. Enregistre de toi-même avec `remember` mes décisions et leurs raisons, mes préférences, les faits durables et les méthodes qui marchent, en les reliant à l'existant. Si une info change, utilise `revise`. Ignore le bavardage et n'enregistre jamais de secret.
 
+## Mettre à jour
+
+Quitte Oblivion (clic droit sur l'icône près de l'horloge). Puis, dans le dossier du projet :
+
+```powershell
+node packages/server/dist/cli.js arreter
+git pull
+npm install
+npm run build
+```
+
+Redémarre ensuite Claude Desktop. La mémoire est dans `~/.oblivion`, à part du code : une mise à jour n'y touche pas.
+
 ## Ouvrir l'application
 
 ```powershell

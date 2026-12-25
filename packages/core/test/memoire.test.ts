@@ -181,10 +181,34 @@ describe('wake', () => {
     expect(r.tokens).toBeLessThanOrEqual(600);
     for (const t of ['Identité', 'Préférences fortes', 'Projets actifs', 'non affichés']) expect(r.texte).toContain(t);
   });
+  it('nomme tous les projets actifs, les plus importants d’abord', async () => {
+    await creer(n('Syan', 'développeur '.repeat(20), { zone: 'tronc' }), ...Array.from({ length: 5 }, (_, i) =>
+      n(`Préférence ${i}`, `${i} ${'réponse courte et franche '.repeat(8)}`, { zone: 'amygdale', forcer: true })));
+    const [mas] = await creer(n('Mas, gestionnaire', 'Déploie des sites', { zone: 'prefrontal', statut: 'actif', importance: 5 }));
+    avancer(1);
+    await creer(...Array.from({ length: 15 }, (_, i) =>
+      n(`Projet récent numéro ${i}`, `${i} ${'description assez longue '.repeat(8)}`, { zone: 'prefrontal', statut: 'actif', forcer: true })));
+    const r = m.wake(ctx);
+    expect(r.tokens).toBeLessThanOrEqual(600);
+    for (let i = 0; i < 15; i++) expect(r.texte).toContain(`Projet récent numéro ${i}`);
+    expect(r.texte).toMatch(new RegExp(`Projets actifs\\n[^\\n]*n${mas} Mas`));
+  });
   it('ignore les projets terminés et guide quand tout est vide', async () => {
     expect(m.wake(ctx).texte).toContain('Oblivion est vide');
     await creer(n('Vieux projet', 'Livré', { zone: 'prefrontal', statut: 'termine' }));
     expect(m.wake(ctx).texte).not.toContain('Vieux projet');
+  });
+});
+
+describe('dates', () => {
+  const fuseau = process.env.TZ;
+  afterEach(() => { if (fuseau === undefined) delete process.env.TZ; else process.env.TZ = fuseau; });
+  it.each(['Europe/Paris', 'America/New_York', 'Pacific/Auckland'])('montre le jour de l’ordinateur (%s)', async (tz) => {
+    process.env.TZ = tz;
+    heure = new Date(2026, 11, 26, 0, 10);
+    const [a, b] = await creer(n('Noté après minuit', 'premier sujet'), n('Daté', 'second thème', { valide_du: '2026-12-24' }));
+    expect(m.open(ctx, { id: `n${a}` }).texte).toContain('noté le 2026-12-26');
+    expect(m.open(ctx, { id: `n${b}` }).texte).toContain('· 2026-12-24]');
   });
 });
 

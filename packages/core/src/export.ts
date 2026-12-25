@@ -1,3 +1,4 @@
+import { jourLocal } from './texte.js';
 import type { Memoire } from './memoire.js';
 import { VERSION_SCHEMA } from './base.js';
 import { detecterSecret } from './secrets.js';
@@ -19,7 +20,7 @@ export function exporterMarkdown(m: Memoire): string {
   const ns = m.db.prepare('SELECT * FROM neurons WHERE supprime_le IS NULL ORDER BY importance DESC, id').all() as Neurone[];
   const parId = new Map(ns.map((n) => [n.id, n]));
   const ss = (m.db.prepare('SELECT * FROM synapses WHERE supprime_le IS NULL').all() as Synapse[]).filter((s) => parId.has(s.vers));
-  const l = ['# Oblivion', '', `Export du ${new Date().toISOString().slice(0, 10)}.`];
+  const l = ['# Oblivion', '', `Export du ${jourLocal(new Date().toISOString())}.`];
   for (const zone of Object.keys(ZONES) as Zone[]) {
     const dedans = ns.filter((n) => n.zone === zone);
     if (!dedans.length) continue;
@@ -27,7 +28,7 @@ export function exporterMarkdown(m: Memoire): string {
     for (const n of dedans) {
       l.push('', `### ${refN(n.id)} ${n.titre}`, '', n.contenu, '',
         `- Source : ${n.source}`, `- Importance ${n.importance}/5, confiance ${Math.round(n.confiance * 100)} %${n.statut ? `, statut ${n.statut}` : ''}`,
-        `- Valide du ${n.valide_du.slice(0, 10)}${n.valide_au ? ` au ${n.valide_au.slice(0, 10)}` : ''}${n.remplace_par ? `, remplacé par ${refN(n.remplace_par)}` : ''}`);
+        `- Valide du ${jourLocal(n.valide_du)}${n.valide_au ? ` au ${jourLocal(n.valide_au)}` : ''}${n.remplace_par ? `, remplacé par ${refN(n.remplace_par)}` : ''}`);
       for (const s of ss.filter((x) => x.de === n.id)) l.push(`- ${s.type} ${refN(s.vers)} ${parId.get(s.vers)!.titre} : ${s.raison}`);
     }
   }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { ErreurOblivion, type Evenement, type Memoire } from '@oblivion/core';
+import { ErreurOblivion, heureLocale, type Evenement, type Memoire } from '@oblivion/core';
 
 const AIDE = `Oblivion, la mémoire de Claude
 
@@ -67,12 +67,12 @@ async function principal(): Promise<void> {
       console.log(`${m.neurones} neurones, ${m.synapses} synapses, ${m.historique} à l'historique, ${m.corbeille} à la corbeille`);
       console.log(`Mémoire entière : ~${m.tokens_memoire} tokens`);
       console.log(`Modèle : ${m.modele ?? (m.erreur_modele ? `indisponible (${m.erreur_modele})` : 'en cours de chargement')}`);
-      for (const s of m.sessions) console.log(`  ${s.dernier.slice(0, 16).replace('T', ' ')}  ${(s.client ?? '?').padEnd(16)} ${String(s.appels).padStart(4)} appels  ~${s.tokens} tokens servis`);
+      for (const s of m.sessions) console.log(`  ${heureLocale(s.dernier)}  ${(s.client ?? '?').padEnd(16)} ${String(s.appels).padStart(4)} appels  ~${s.tokens} tokens servis`);
       return;
     }
     case 'journal': {
       const j = await (await client()).admin<Evenement[]>('journal', { limite: values.limite });
-      for (const e of j) console.log(`${String(e.id).padStart(5)}  ${e.le.slice(0, 16).replace('T', ' ')}  ${e.action.padEnd(10)} ${e.resume}${e.annule_par ? '  [annulé]' : ''}`);
+      for (const e of j) console.log(`${String(e.id).padStart(5)}  ${heureLocale(e.le)}  ${e.action.padEnd(10)} ${e.resume}${e.annule_par ? '  [annulé]' : ''}`);
       return;
     }
     case 'annuler': await (await client()).admin('annuler', { id: Number(exigerArg('le numéro de l’action (voir journal)')) }); return console.log('Action annulée.');

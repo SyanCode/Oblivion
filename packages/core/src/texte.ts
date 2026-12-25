@@ -36,6 +36,13 @@ export function mots(texte: string): string[] {
  */
 export const estimerTokens = (texte: string) => Math.ceil(texte.length / 3);
 
+/** Les dates sont stockées en UTC et montrées à l'heure de l'ordinateur : « 2026-12-26 00:10 ». */
+export function heureLocale(iso: string): string {
+  const d = new Date(iso), p = (x: number) => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+export const jourLocal = (iso: string) => heureLocale(iso).slice(0, 10);
+
 export function couper(texte: string, max: number): string {
   const t = texte.replace(/\s+/g, ' ').trim();
   if (t.length <= max) return t;
