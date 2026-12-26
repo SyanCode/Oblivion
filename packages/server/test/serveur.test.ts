@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -156,6 +156,31 @@ describe('ligne de commande', () => {
     expect((await lancer(['annuler', '1'])).code).toBe(0);
     expect((await lancer(['wake'])).sortie).not.toContain('Fournil');
   });
+});
+
+describe('sauvegarde et restauration', () => {
+  it('remet la mémoire pendant que Claude est branché', async () => {
+    const creer = (titre: string) => a.outil('remember', { neurones: [{ titre, contenu: `Contenu de ${titre}`, zone: 'temporal', source: 'test' }] });
+    await creer('Avant la copie');
+    expect((await lancer(['sauvegarder'])).sortie).toContain('Sauvegarde vérifiée');
+    await creer('Après la copie');
+    expect((await lancer(['restaurer', 'jamais'])).erreur).toContain('Aucune sauvegarde');
+    const r = await lancer(['restaurer', 'derniere']);
+    expect(r.erreur).toBe('');
+    expect(r.sortie).toContain('ancienne base est gardée');
+    const vu = (await a.outil('recall', { question: 'copie' })).content[0].text;
+    expect(vu).toContain('Avant la copie');
+    expect(vu).not.toContain('Après la copie');
+    expect((await lancer(['etat'])).sortie).toMatch(/Dernière sauvegarde : \d{4}/);
+  });
+  it('explique quoi faire quand la base est abîmée, puis la répare', async () => {
+    await lancer(['arreter']);
+    writeFileSync(join(dossier, 'oblivion.db'), 'détruite');
+    const w = await a.outil('wake');
+    expect(w.content[0].text).toContain('restaurer');
+    expect((await lancer(['restaurer', 'derniere'])).code).toBe(0);
+    expect((await a.outil('recall', { question: 'copie' })).content[0].text).toContain('Avant la copie');
+  }, 20_000);
 });
 
 describe('installation', () => {

@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { openSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { ErreurOblivion, type Contexte, type Reponse } from '@oblivion/core';
 import { jeton, JOURNAL_SERVEUR, PORT, preparerDossier, VERSION } from './chemins.js';
@@ -30,12 +31,16 @@ export async function assurerServeur(): Promise<void> {
   }
   preparerDossier();
   const sortie = openSync(JOURNAL_SERVEUR, 'a');
-  spawn(process.execPath, [fileURLToPath(new URL('./cli.js', import.meta.url)), 'serveur'], {
+  let illisible = false;
+  const p = spawn(process.execPath, [fileURLToPath(new URL('./cli.js', import.meta.url)), 'serveur'], {
     detached: true, stdio: ['ignore', sortie, sortie], windowsHide: true,
-  }).unref();
+  });
+  p.on('exit', (code) => { illisible = code === 4; });
+  p.unref();
   for (let i = 0; i < 100; i++) {
     await pause(100);
     if (await sante()) return;
+    if (illisible) throw new ErreurOblivion('La base d’Oblivion ne s’ouvre pas, elle est peut-être abîmée. Rien n’est effacé. Dans le dossier d’Oblivion, « npm run oblivion -- restaurer » liste les sauvegardes.');
   }
   throw new ErreurOblivion(`Le serveur Oblivion ne démarre pas. Détail dans ${JOURNAL_SERVEUR}.`);
 }
@@ -52,6 +57,19 @@ async function poster<T>(chemin: string, corps: unknown): Promise<T> {
 export async function admin<T>(nom: string, p: unknown = {}): Promise<T> {
   await assurerServeur();
   return poster<T>(`admin/${nom}`, p);
+}
+
+/** Arrête le serveur et garde son port pendant `f` : personne ne peut rouvrir la base entre-temps. */
+export async function sansServeur<T>(f: () => Promise<T>): Promise<T> {
+  const verrou = createServer((_q, r) => r.destroy());
+  for (let i = 0; ; i++) {
+    if (await sante()) await poster('admin/arreter', {}).catch(() => undefined);
+    const pris = await new Promise<boolean>((ok) => { verrou.once('error', () => ok(false)); verrou.listen(PORT, '127.0.0.1', () => ok(true)); });
+    if (pris) break;
+    if (i > 50) throw new ErreurOblivion('Le serveur Oblivion ne s’arrête pas. Quitte l’application, puis recommence.');
+    await pause(100);
+  }
+  try { return await f(); } finally { verrou.close(); verrou.closeAllConnections(); }
 }
 
 /** Adresse de l'interface, avec un code à usage unique : le jeton ne passe jamais par le navigateur. */

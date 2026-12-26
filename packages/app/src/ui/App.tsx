@@ -22,7 +22,7 @@ class Garde extends Component<{ children: ReactNode; siErreur: () => void }, { k
 }
 
 export function App() {
-  const phase = useEtat((e) => e.phase), vue = useEtat((e) => e.vue), palette = useEtat((e) => e.palette), liste = useEtat((e) => e.liste), nb = useEtat((e) => e.neurones.size);
+  const phase = useEtat((e) => e.phase), vue = useEtat((e) => e.vue), palette = useEtat((e) => e.palette), liste = useEtat((e) => e.liste), nb = useEtat((e) => e.neurones.size), alerte = useEtat((e) => e.alerte);
   const [anatomie, setAnatomie] = useState<Anatomie | null>(null), [sans3d, setSans3d] = useState(!webgl);
   useEffect(() => { if (webgl) chargerAnatomie().then(setAnatomie, () => setSans3d(true)); }, []);
   useEffect(() => {
@@ -59,7 +59,10 @@ export function App() {
           <p>Le serveur local est arrêté. Cette page se reconnecte toute seule dès qu’il revient. Pour le relancer, dans le dossier d’Oblivion :</p>
           <code>npm run ouvrir</code>
         </Message>}
-        {pret && vue.type === 'ensemble' && (nb ? <Direct /> : <Message titre="Aucun souvenir pour l’instant">
+        {pret && vue.type === 'ensemble' && (nb ? <Direct /> : alerte?.type === 'vide' ? <Message titre="Ta mémoire est vide, mais tu as une sauvegarde">
+          <p>La plus récente date du {new Date(`${alerte.jour}T12:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}. Pour la remettre, dans le dossier d’Oblivion, lance :</p>
+          <code>npm run oblivion -- restaurer derniere</code>
+        </Message> : <Message titre="Aucun souvenir pour l’instant">
           <p>Parle à Claude d’un projet, d’un choix ou d’une habitude. Le premier souvenir éclairera sa zone.</p>
         </Message>)}
         {pret && vue.type === 'zone' && <VoletZone key={vue.zone} zone={vue.zone} />}
@@ -90,10 +93,12 @@ function Compteur() {
 
 function Avis() {
   const avis = useEtat((e) => e.avis), enLigne = useEtat((e) => e.enLigne), phase = useEtat((e) => e.phase);
+  const alerte = useEtat((e) => e.alerte);
   const attend = useEtat((e) => !!e.jarvis?.accords.length && e.vue.type !== 'jarvis');
   return (
     <div className="avis" role="status">
       {phase === 'pret' && !enLigne && <p className="coupe">Connexion perdue. Je réessaie.</p>}
+      {alerte?.type === 'echec' && <p className="erreur"><span>La dernière sauvegarde a échoué : {alerte.raison}</span><button className="lien" onClick={() => changer({ alerte: null })}>Compris</button></p>}
       {attend && <p>Jarvis attend ton accord.<button className="lien" onClick={() => aller({ type: 'jarvis' })}>Voir</button></p>}
       {avis && <p className={avis.erreur ? 'erreur' : ''}>{avis.texte}{avis.annuler !== undefined && <button className="lien" onClick={() => void annuler(avis.annuler!)}>Annuler</button>}</p>}
     </div>

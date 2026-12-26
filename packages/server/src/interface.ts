@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ECHANTILLONS, ErreurOblivion, lireRef, poidsEffectif, type Evenement, type Memoire, type Neurone, type Oreille, type Synapse } from '@oblivion/core';
+import { type Alerte, ECHANTILLONS, ErreurOblivion, lireRef, poidsEffectif, type Evenement, type Memoire, type Neurone, type Oreille, type Synapse } from '@oblivion/core';
 import { z } from 'zod';
 import type { Jarvis } from './jarvis.js';
 import { OUTILS } from './outils.js';
@@ -32,7 +32,7 @@ type Lire = (q: IncomingMessage) => Promise<Record<string, unknown>>;
 type Envoyer = (code: number, corps: unknown) => void;
 
 /** Jarvis et l'oreille sont absents des tests qui ne les visent pas. */
-export interface Extras { jarvis?: Jarvis; oreille?: () => Promise<Oreille> }
+export interface Extras { jarvis?: Jarvis; oreille?: () => Promise<Oreille>; alerte?: () => Alerte | null }
 
 export function creerInterface(m: Memoire, jeton: string, dossier = APP, extras: Extras = {}) {
   const jarvis = () => { if (!extras.jarvis) throw new ErreurOblivion('Jarvis n’est pas disponible.'); return extras.jarvis; };
@@ -76,6 +76,7 @@ export function creerInterface(m: Memoire, jeton: string, dossier = APP, extras:
         total: { neurones, synapses, tokens: tokens_memoire },
         rappel: rappel ? brefEvenement(m.evenement(rappel)!) : null,
         dernier: derniers[0] ? brefEvenement(derniers[0]) : null,
+        alerte: extras.alerte?.() ?? null,
       };
     },
     fiche(p) {

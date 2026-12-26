@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { entrer, ErreurApi, poster, suivre } from './api';
 import { propager, type Onde } from './onde';
 import { microInitial, suivreJarvis, type Micro } from './jarvis/voix';
-import { ZONES, type EtatJarvis, type Evenement, type Graphe, type Message, type Neurone, type Synapse, type Total, type Zone } from './types';
+import { ZONES, type Alerte, type EtatJarvis, type Evenement, type Graphe, type Message, type Neurone, type Synapse, type Total, type Zone } from './types';
 
 export type Vue = { type: 'ensemble' } | { type: 'zone'; zone: Zone } | { type: 'neurone'; id: number } | { type: 'jarvis' };
 export interface Etat {
@@ -16,6 +16,8 @@ export interface Etat {
   version: number;
   rappel: Evenement | null;
   dernier: Evenement | null;
+  /** Sauvegarde ratée, ou mémoire vide alors qu'une sauvegarde existe. */
+  alerte: Alerte | null;
   onde: Onde | null;
   vue: Vue;
   survol: Zone | null;
@@ -29,7 +31,7 @@ export interface Etat {
 }
 
 let etat: Etat = {
-  phase: 'charge', erreur: '', enLigne: false, neurones: new Map(), synapses: new Map(), total: { neurones: 0, synapses: 0, tokens: 0 }, version: 0,
+  phase: 'charge', erreur: '', enLigne: false, neurones: new Map(), synapses: new Map(), total: { neurones: 0, synapses: 0, tokens: 0 }, version: 0, alerte: null,
   rappel: null, dernier: null, onde: null, vue: { type: 'ensemble' }, survol: null, vise: 0, palette: false, liste: false, avis: null, jarvis: null, micro: microInitial,
 };
 const abonnes = new Set<() => void>();
@@ -75,7 +77,7 @@ async function charger(): Promise<void> {
   const g = await poster<Graphe>('graphe');
   changer({
     phase: 'pret', enLigne: true, neurones: new Map(g.neurones.map((n) => [n.id, n])), synapses: new Map(g.synapses.map((s) => [s.id, s])),
-    total: g.total, rappel: g.rappel, dernier: g.dernier, version: etat.version + 1,
+    total: g.total, rappel: g.rappel, dernier: g.dernier, alerte: g.alerte, version: etat.version + 1,
   });
   // À l'ouverture, on rejoue le dernier rappel : l'interface le présente comme passé, avec sa date.
   if (!etat.onde && g.rappel?.neurones.length) changer({ onde: propager(g.rappel, etat.synapses, performance.now() / 1000 + 1.6) });

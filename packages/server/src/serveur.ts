@@ -1,14 +1,15 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
-import { copyFileSync, existsSync } from 'node:fs';
-import { chargerEncodeur, chargerOreille, ErreurOblivion, exporterJson, exporterMarkdown, importerJson, Memoire, MODELE_DEFAUT, type Contexte, VOIX_DEFAUT } from '@oblivion/core';
+import { chargerEncodeur, chargerOreille, ErreurOblivion, exporterJson, exporterMarkdown, importerJson, Memoire, Sauvegardes, MODELE_DEFAUT, type Contexte, VOIX_DEFAUT } from '@oblivion/core';
 import { z } from 'zod';
-import { BASE, jeton, MODELES_CACHE, PORT, preparerDossier, VERSION } from './chemins.js';
+import { BASE, jeton, MODELES_CACHE, PORT, preparerDossier, SAUVEGARDES, VERSION } from './chemins.js';
 import { creerInterface, type Extras } from './interface.js';
 import { Jarvis } from './jarvis.js';
 import { OUTILS } from './outils.js';
 
 const REPOS_MS = Number(process.env.OBLIVION_REPOS_MIN ?? 60) * 60_000;
+/** Code de sortie lu par le client, qui propose alors une restauration. */
+export const BASE_ILLISIBLE = 4;
 const TAILLE_MAX = 200 * 1024 * 1024;
 
 async function lireJson(req: IncomingMessage): Promise<Record<string, unknown>> {
@@ -23,24 +24,21 @@ async function lireJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   catch { throw new ErreurOblivion('JSON illisible.'); }
 }
 
-export interface OptionsServeur { memoire: Memoire; jeton: string; port: number; base?: string; arreter?: () => void; app?: string; extras?: Extras }
+export interface OptionsServeur { memoire: Memoire; jeton: string; port: number; sauvegardes?: Sauvegardes; arreter?: () => void; app?: string; extras?: Extras }
 
 /** API locale : écoute sur 127.0.0.1 seulement, jeton obligatoire, aucune autre origine web acceptée. */
 export function creerServeur(o: OptionsServeur): Server {
   const attendu = Buffer.from(`Bearer ${o.jeton}`);
-  const ui = creerInterface(o.memoire, o.jeton, o.app, o.extras);
+  const alerte = () => o.sauvegardes?.alerte(o.memoire.db) ?? null;
+  const ui = creerInterface(o.memoire, o.jeton, o.app, { ...o.extras, alerte });
   const admin: Record<string, (p: Record<string, unknown>) => unknown> = {
-    mesures: () => o.memoire.mesures(),
+    mesures: () => ({ ...o.memoire.mesures(), sauvegarde: o.sauvegardes?.derniere() ?? null, alerte: alerte() }),
+    sauvegarder: async () => ({ sauvegarde: (await o.sauvegardes?.faire(o.memoire.db)) ?? null }),
     journal: (p) => o.memoire.journal(Math.min(Number(p.limite) || 30, 500)),
     annuler: async (p) => { await o.memoire.annuler({ auteur: 'moi' }, Number(p.id)); return { ok: true }; },
     exporter: (p) => (p.format === 'markdown' ? exporterMarkdown(o.memoire) : exporterJson(o.memoire)),
     importer: async (p) => {
-      let copie: string | null = null;
-      if (o.base && existsSync(o.base)) {
-        o.memoire.db.pragma('wal_checkpoint(TRUNCATE)');
-        copie = `${o.base}.avant-import-${new Date().toISOString().replace(/[:.]/g, '-')}`;
-        copyFileSync(o.base, copie);
-      }
+      const copie = (await o.sauvegardes?.faire(o.memoire.db))?.fichier ?? null;
       const r = importerJson(o.memoire, p.donnees, p.remplacer === true);
       void o.memoire.indexer();
       return { ...r, copie };
@@ -101,8 +99,16 @@ export function lancerServeur(): void {
     throw e;
   });
   porte.listen(PORT, '127.0.0.1', () => {
-    memoire = new Memoire(BASE, { encodeur: () => chargerEncodeur(nom, MODELES_CACHE) });
-    const api = creerServeur({ memoire, jeton: jeton(), port: PORT, base: BASE, arreter, extras: { jarvis, oreille: () => chargerOreille(process.env.OBLIVION_VOIX ?? VOIX_DEFAUT, MODELES_CACHE) } });
+    try { memoire = new Memoire(BASE, { encodeur: () => chargerEncodeur(nom, MODELES_CACHE) }); }
+    catch (e) { console.error(new Date().toISOString(), 'La base ne s’ouvre pas :', e); process.exit(BASE_ILLISIBLE); }
+    const m = memoire, sauvegardes = new Sauvegardes(SAUVEGARDES);
+    // À l'ouverture, puis toutes les demi-heures : la première occasion de la journée compte, un échec est retenté.
+    const sauver = () => void sauvegardes.auBesoin(m.db).then((s) => {
+      if (s) console.log(`${new Date().toISOString()} Sauvegarde : ${s.nom}`); else if (sauvegardes.erreur) console.error(new Date().toISOString(), 'Sauvegarde :', sauvegardes.erreur);
+    });
+    sauver();
+    setInterval(sauver, 30 * 60_000).unref();
+    const api = creerServeur({ memoire, jeton: jeton(), port: PORT, sauvegardes, arreter, extras: { jarvis, oreille: () => chargerOreille(process.env.OBLIVION_VOIX ?? VOIX_DEFAUT, MODELES_CACHE) } });
     // Une interface ouverte garde une connexion : elle compte comme une activité tant qu'elle dure.
     porte.on('request', (q, r) => {
       dernier = Infinity; enCours++;

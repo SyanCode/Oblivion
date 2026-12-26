@@ -79,9 +79,10 @@ dialog{color:inherit;border:0;padding:0;background:var(--fond)}dialog::backdrop{
 .colonnes section:has(li:nth-child(30)){break-inside:auto}
 .colonnes li{content-visibility:auto;contain-intrinsic-size:auto 35px}.colonnes li button{display:flex;justify-content:space-between;gap:14px;width:100%;padding:7px 0}.colonnes li em{color:var(--d)}.colonnes .note{padding-top:8px}
 
-.avis{position:fixed;left:50%;bottom:36px;translate:-50% 0;z-index:5;display:grid;gap:8px;justify-items:center}.avis p{display:flex;gap:18px;padding:11px 18px;background:#0d1112;border:1px solid var(--creux);animation:venir .3s}.avis .lien{color:var(--vif);border-color:var(--vif)}
+.avis{position:fixed;left:50%;width:max-content;max-width:min(640px,38vw);bottom:36px;translate:-50% 0;z-index:5;display:grid;gap:8px;justify-items:center}.avis p{display:flex;gap:18px;padding:11px 18px;background:#0d1112;border:1px solid var(--creux);animation:venir .3s}.avis .lien{color:var(--vif);border-color:var(--vif)}
 
 @media (max-width:900px){
+ .avis{max-width:calc(100vw - 40px)}
  .marque{left:20px}.compteur{right:20px}.compteur b{font-size:28px}.cherche{top:84px;width:calc(100vw - 40px)}
  .zones,.traits,.reperes{display:none}.direct,.etat{left:20px;bottom:88px;width:calc(100vw - 40px)}h1{font-size:32px}footer{right:20px;left:20px;bottom:24px;justify-content:space-between}
  .volet{left:0;width:auto;top:auto;height:58vh;bottom:0;padding:28px 20px 84px;background:linear-gradient(#030405d0,#030405f7 12%);mask-image:none}.liste{padding:24px 20px}.volet h1.long,.direct h1.long{font-size:26px}

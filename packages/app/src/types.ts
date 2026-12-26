@@ -32,7 +32,8 @@ export interface Evenement {
   tokens: number; annulable: boolean; annule: boolean;
 }
 export interface Total { neurones: number; synapses: number; tokens: number }
-export interface Graphe { neurones: Neurone[]; synapses: Synapse[]; total: Total; rappel: Evenement | null; dernier: Evenement | null }
+export interface Graphe { neurones: Neurone[]; synapses: Synapse[]; total: Total; rappel: Evenement | null; dernier: Evenement | null; alerte: Alerte | null }
+export type Alerte = { type: 'echec'; raison: string } | { type: 'vide'; jour: string };
 export interface Fiche {
   neurone: Neurone & { contenu: string; source: string; auteur: string; confiance: number; valide_du: string; supprime_le: string | null };
   liens: (Synapse & { raison: string; auteur: string; autre: Neurone })[];

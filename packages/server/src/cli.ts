@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { ErreurOblivion, heureLocale, type Evenement, type Memoire } from '@oblivion/core';
+import { type Alerte, ErreurOblivion, heureLocale, type Evenement, type Memoire, type Sauvegarde } from '@oblivion/core';
 
 const AIDE = `Oblivion, la mémoire de Claude
 
@@ -16,6 +16,9 @@ const AIDE = `Oblivion, la mémoire de Claude
   annuler <numéro>                 annule une action du journal
   exporter <fichier.json|.md>      export complet
   importer <fichier.json> [--remplacer]
+  sauvegarder                      copie vérifiée, en plus de celle de chaque jour
+  restaurer                        liste les sauvegardes
+  restaurer <derniere|2026-12-26|fichier.db>
 
 Données dans ~/.oblivion, ou dans OBLIVION_DOSSIER.`;
 
@@ -63,10 +66,12 @@ async function principal(): Promise<void> {
       return console.log('Serveur arrêté.');
     }
     case 'etat': {
-      const m = await (await client()).admin<ReturnType<Memoire['mesures']>>('mesures');
+      const m = await (await client()).admin<ReturnType<Memoire['mesures']> & { sauvegarde: Sauvegarde | null; alerte: Alerte | null }>('mesures');
       console.log(`${m.neurones} neurones, ${m.synapses} synapses, ${m.historique} à l'historique, ${m.corbeille} à la corbeille`);
       console.log(`Mémoire entière : ~${m.tokens_memoire} tokens`);
       console.log(`Modèle : ${m.modele ?? (m.erreur_modele ? `indisponible (${m.erreur_modele})` : 'en cours de chargement')}`);
+      console.log(`Dernière sauvegarde : ${m.sauvegarde ? `${m.sauvegarde.jour} ${m.sauvegarde.heure}` : 'aucune'}`);
+      if (m.alerte) console.log(m.alerte.type === 'vide' ? 'Attention : la mémoire est vide, mais une sauvegarde existe. « restaurer derniere » la remet.' : `Attention : la dernière sauvegarde a échoué (${m.alerte.raison}).`);
       for (const s of m.sessions) console.log(`  ${heureLocale(s.dernier)}  ${(s.client ?? '?').padEnd(16)} ${String(s.appels).padStart(4)} appels  ~${s.tokens} tokens servis`);
       return;
     }
@@ -88,6 +93,23 @@ async function principal(): Promise<void> {
       const donnees = JSON.parse(readFileSync(exigerArg('le fichier JSON'), 'utf8')) as unknown;
       const r = await (await client()).admin<{ neurones: number; synapses: number; copie: string | null }>('importer', { donnees, remplacer: !!values.remplacer });
       return console.log(`${r.neurones} neurones et ${r.synapses} synapses importés.${r.copie ? ` Ancienne base : ${r.copie}` : ''}`);
+    }
+    case 'sauvegarder': {
+      const { sauvegarde: s } = await (await client()).admin<{ sauvegarde: Sauvegarde | null }>('sauvegarder');
+      return console.log(s ? `Sauvegarde vérifiée : ${s.fichier}` : 'La mémoire est vide : rien à sauvegarder.');
+    }
+    case 'restaurer': {
+      const { restaurerBase, Sauvegardes } = await import('@oblivion/core');
+      const { BASE, SAUVEGARDES } = await import('./chemins.js');
+      const liste = new Sauvegardes(SAUVEGARDES).lister(), choix = reste[0];
+      if (!choix) {
+        for (const s of liste) console.log(`${s.jour} ${s.heure}  ${(s.taille / 1e6).toFixed(1).padStart(6)} Mo  ${s.nom}`);
+        return console.log(liste.length ? '\nPour en remettre une : restaurer derniere, restaurer <date> ou restaurer <nom>.' : `Aucune sauvegarde dans ${SAUVEGARDES}.`);
+      }
+      const source = choix === 'derniere' ? liste[0]?.fichier : liste.find((s) => s.nom === choix || s.jour === choix)?.fichier ?? (existsSync(choix) ? choix : undefined);
+      if (!source) throw new ErreurOblivion(`Aucune sauvegarde ne correspond à « ${choix} ». « restaurer » seul affiche la liste.`);
+      const r = await (await client()).sansServeur(() => restaurerBase(source, BASE));
+      return console.log(`Mémoire restaurée depuis ${source} : ${r.neurones} neurones, ${r.synapses} synapses.${r.ancienne ? `\nL’ancienne base est gardée ici : ${r.ancienne}` : ''}`);
     }
     default: console.log(AIDE); if (commande && commande !== 'aide') process.exitCode = 1;
   }

@@ -6,7 +6,7 @@ L'application montre cette mémoire comme un cerveau en 3D : une zone par type d
 
 Jarvis, intégré à l'application, exécute des tâches sur l'ordinateur à la voix ou au clavier, avec cette mémoire.
 
-État : mémoire, outils MCP, interface 3D, Jarvis et application de bureau écrits. À chaque envoi sur `main`, GitHub installe l'application sous Windows, l'ouvre et y fait travailler Jarvis au clavier et à la voix, face à un faux Claude local. Un vrai micro et la lecture en français restent à essayer. Restent la sauvegarde quotidienne et le curseur temporel.
+État : mémoire, outils MCP, interface 3D, Jarvis et application de bureau écrits. À chaque envoi sur `main`, GitHub installe l'application sous Windows, l'ouvre et y fait travailler Jarvis au clavier et à la voix, face à un faux Claude local. Un vrai micro et la lecture en français restent à essayer. La mémoire est sauvegardée chaque jour. Reste le curseur temporel.
 
 ## Installer sous Windows 11
 
@@ -89,9 +89,31 @@ Rouvre ensuite la session Windows. Oblivion n'enregistre pas ce jeton : Claude C
 | `revise` | Corrige un neurone, ou le remplace en gardant l'ancien à l'historique |
 | `forget` | Corbeille, restaurable |
 
+## Sauvegardes
+
+Chaque jour où Oblivion tourne, il copie la mémoire dans `~/.oblivion/sauvegardes`, puis relit la copie en entier avant de la garder. Il conserve les 14 derniers jours et une copie par mois pendant un an. Un échec s'affiche à l'ouverture de l'application et dans `etat`.
+
+```powershell
+npm run oblivion -- restaurer
+```
+
+affiche la liste. Pour remettre la plus récente, ou celle d'un jour précis :
+
+```powershell
+npm run oblivion -- restaurer derniere
+```
+
+```powershell
+npm run oblivion -- restaurer 2026-12-26
+```
+
+L'ancienne base est mise de côté, jamais effacée. Ce qui a été retenu après la copie n'est plus dans la mémoire restaurée.
+
+Par défaut, les copies sont sur le même disque que la mémoire : elles ne protègent pas d'une panne de ce disque. Pour les placer ailleurs, règle `OBLIVION_SAUVEGARDES`, puis rouvre la session Windows. Elles ne sont pas chiffrées, et un souvenir retiré y reste jusqu'à ce qu'elles soient remplacées.
+
 ## Commandes
 
-`node packages/server/dist/cli.js` suivi de : `etat`, `journal`, `annuler <n°>`, `recall "question"`, `exporter <fichier.json ou .md>`, `importer <fichier.json> --remplacer`, `arreter`.
+`node packages/server/dist/cli.js` suivi de : `etat`, `journal`, `annuler <n°>`, `recall "question"`, `exporter <fichier.json ou .md>`, `importer <fichier.json> --remplacer`, `sauvegarder`, `restaurer`, `arreter`.
 
 ## Fonctionnement
 
@@ -103,6 +125,7 @@ Claude lance un relais MCP léger. Il transmet au serveur local unique, qu'il d�
 | `OBLIVION_PORT` | `4747` |
 | `OBLIVION_MODELE` | `gemma` ; `e5-base` et `e5-small` sont moins bons en français |
 | `OBLIVION_VOIX` | `small` ; `base` est plus rapide et comprend moins bien |
+| `OBLIVION_SAUVEGARDES` | `~/.oblivion/sauvegardes` |
 | `OBLIVION_REPOS_MIN` | `60` ; `0` pour ne jamais s'arrêter |
 
 Le modèle est [EmbeddingGemma](https://ai.google.dev/gemma/terms), soumis aux conditions d'utilisation de Gemma.

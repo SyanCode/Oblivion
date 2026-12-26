@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, session, shell, Tray } from 'electron';
@@ -74,6 +75,7 @@ function appeler(): void { montrer(); if (pagePrete) fenetre?.webContents.send('
 function quitter(): void { quitte = true; app.quit(); }
 
 const demarrage = { path: process.execPath, args: [ici('..').replace(/[\\/]$/, ''), '--cachee'] };
+const SAUVEGARDES = process.env.OBLIVION_SAUVEGARDES || join(process.env.OBLIVION_DOSSIER ?? join(homedir(), '.oblivion'), 'sauvegardes');
 function menu(raccourci: boolean): void {
   icone!.setContextMenu(Menu.buildFromTemplate([
     { label: 'Ouvrir Oblivion', click: montrer },
@@ -83,6 +85,7 @@ function menu(raccourci: boolean): void {
       label: 'Lancer au démarrage de Windows', type: 'checkbox' as const, checked: app.getLoginItemSettings(demarrage).openAtLogin,
       click: (m: { checked: boolean }) => app.setLoginItemSettings({ ...demarrage, openAtLogin: m.checked }),
     }] : []),
+    { label: 'Voir les sauvegardes', click: () => { mkdirSync(SAUVEGARDES, { recursive: true, mode: 0o700 }); void shell.openPath(SAUVEGARDES); } },
     { label: 'Quitter', click: quitter },
   ]));
 }
