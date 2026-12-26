@@ -41,22 +41,25 @@ CREATE VIRTUAL TABLE fts USING fts5(titre, contenu, tokenize = 'unicode61');
 
 export function ouvrirBase(chemin: string): DB {
   const db = new Database(chemin);
+  try { preparer(db); }
+  // Une base illisible doit être relâchée : Windows interdit de déplacer un fichier resté ouvert.
+  catch (e) { db.close(); throw e; }
+  return db;
+}
+
+function preparer(db: DB): void {
   sqliteVec.load(db);
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
   const v = db.pragma('user_version', { simple: true }) as number;
-  if (v > VERSION_SCHEMA) {
-    db.close();
-    throw new Error(`Cette base vient d'une version plus récente d'Oblivion (schéma ${v}). Mets Oblivion à jour.`);
-  }
+  if (v > VERSION_SCHEMA) throw new Error(`Cette base vient d'une version plus récente d'Oblivion (schéma ${v}). Mets Oblivion à jour.`);
   if (v === 0) {
     db.transaction(() => {
       db.exec(SCHEMA);
       db.pragma(`user_version = ${VERSION_SCHEMA}`);
     })();
   }
-  return db;
 }
 
 /** Index texte et vectoriel. Tout ce qui est ici se reconstruit depuis `neurons`. */
