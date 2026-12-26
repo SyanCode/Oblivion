@@ -7,3 +7,4 @@ export * from './export.js';
 export { VERSION_SCHEMA } from './base.js';
 export * from './oreille.js';
 export * from './sauvegarde.js';
+export * from './passe.js';

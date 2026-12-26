@@ -20,7 +20,7 @@ export const U = {
   repos: { value: vide() }, foyers: { value: Array.from({ length: MAX_FOYERS }, () => new Vector4()) }, nFoyers: { value: 0 },
   /** Baisse la couleur vive quand on est tout près. */
   eclat: { value: 1 },
-  naissance: { value: 0 }, densite: { value: 1 },
+  naissance: { value: 0 }, densite: { value: 1 }, foule: { value: 1 },
 };
 
 /**
@@ -103,12 +103,12 @@ void main(){vec4 m=modelViewMatrix*vec4(position+normal*.35,1.);gl_Position=proj
 const fPoint = 'varying vec3 c;void main(){gl_FragColor=vec4(c*smoothstep(.5,.15,length(gl_PointCoord-.5))*.75,1.);}';
 
 // k = (force, présence, vivacité, zone). Un souvenir peu servi a peu de force : il s'enfonce dans l'ombre.
-const vNeurone = /* glsl */ `attribute vec4 k;varying vec4 v;uniform float dpr,plongee,survol,naissance,densite;uniform float zones[9];
+const vNeurone = /* glsl */ `attribute vec4 k;varying vec4 v;uniform float dpr,plongee,survol,naissance,densite,foule;uniform float zones[9];
 void main(){vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;
  float face=smoothstep(-.35,.25,dot(normalize(position),normalize(cameraPosition-position)));
  float z=zones[int(k.w+.5)],vu=k.y*mix(mix(.22,1.,max(face,k.z*.6))*mix(1.,mix(.35,1.25,z),survol),1.,plongee);
  v=vec4(k.x,vu*naissance,k.z,0.);
- gl_PointSize=dpr*mix(24.*mix(.75,1.,densite),40.,k.z)*(.5+k.x*.7)*420./-m.z;if(v.y<.01)gl_Position=vec4(2.,2.,2.,1.);}`;
+ gl_PointSize=dpr*mix(24.*mix(.75,1.,densite),40.,k.z*foule)*(.5+k.x*.7)*420./-m.z;if(v.y<.01)gl_Position=vec4(2.,2.,2.,1.);}`;
 const fNeurone = /* glsl */ `varying vec4 v;uniform vec3 vif;
 void main(){float d=length(gl_PointCoord-.5)*2.,n=smoothstep(.2,.12,d),h=pow(max(0.,1.-d),3.)*.35;
  vec3 c=mix(vec3(.72,.84,.90)*(.10+v.x*.85),mix(vif,vec3(1.,.9,.7),n)*1.3,min(1.,v.z*1.4));
@@ -123,14 +123,14 @@ void main(){v=k;tt=t-dep;float u=position.x;q=vec2(k.w>.5?1.-u:u,position.y);
  vec4 p=projectionMatrix*modelViewMatrix*vec4(cb(u),1.),r=projectionMatrix*modelViewMatrix*vec4(cb(u+.01),1.);
  vec2 d=normalize((r.xy/r.w-p.xy/p.w)*ecran+1e-5);float l=mix(1.2,2.5,k.z)*mix(1.,1.15,plongee)*dpr;
  p.xy+=vec2(-d.y,d.x)*position.y*l/ecran*p.w;gl_Position=k.y<.004?vec4(2.,2.,2.,1.):p;}`;
-const fLien = /* glsl */ `varying vec2 q;varying vec4 v;varying float tt;uniform vec3 vif;uniform float densite,plongee,survol,naissance,eclat;
+const fLien = /* glsl */ `varying vec2 q;varying vec4 v;varying float tt;uniform vec3 vif;uniform float densite,foule,plongee,survol,naissance,eclat;
 void main(){float bord=1.-smoothstep(.25,1.,abs(q.y));
  float calme=(.05+.13*v.x)*mix(densite,.35+.65*densite,plongee)*mix(1.,2.4,plongee)*mix(1.,.5,survol*(1.-plongee));
  float tete=tt/.7,passe=smoothstep(tete+.02,tete-.02,q.x);
  float suite=tete<1.15?tete:fract(tt*.30),d=suite-q.x;
  float p=(d>0.?exp(-d*9.):0.)+exp(-pow(d*46.,2.));
  p*=tete<1.15?1.:smoothstep(.25,.9,v.z);
- vec3 c=vec3(.5,.62,.68)*calme+(vif*(.42+1.5*p)+vec3(1.,.8,.6)*p*.35)*v.z*passe*.8*eclat;
+ vec3 c=vec3(.5,.62,.68)*calme+(vif*(.42+1.5*p)+vec3(1.,.8,.6)*p*.35)*v.z*passe*.8*eclat*foule;
  gl_FragColor=vec4(c*bord*v.y*naissance,1.);}`;
 
 const lueur = { transparent: true, depthWrite: false, blending: AdditiveBlending } as const;

@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 /** À augmenter à chaque changement du serveur : un serveur d'une autre version est relancé tout seul. */
-export const VERSION = '0.1.2';
+export const VERSION = '0.1.3';
 export const DOSSIER = process.env.OBLIVION_DOSSIER ?? join(homedir(), '.oblivion');
 export const PORT = Number(process.env.OBLIVION_PORT ?? 4747);
 export const BASE = join(DOSSIER, 'oblivion.db');

@@ -6,7 +6,7 @@ L'application montre cette mémoire comme un cerveau en 3D : une zone par type d
 
 Jarvis, intégré à l'application, exécute des tâches sur l'ordinateur à la voix ou au clavier, avec cette mémoire.
 
-État : mémoire, outils MCP, interface 3D, Jarvis et application de bureau écrits. À chaque envoi sur `main`, GitHub installe l'application sous Windows, l'ouvre et y fait travailler Jarvis au clavier et à la voix, face à un faux Claude local. Un vrai micro et la lecture en français restent à essayer. La mémoire est sauvegardée chaque jour. Reste le curseur temporel.
+État : mémoire, outils MCP, interface 3D, Jarvis et application de bureau écrits. À chaque envoi sur `main`, GitHub installe l'application sous Windows, l'ouvre et y fait travailler Jarvis au clavier et à la voix, face à un faux Claude local. Un vrai micro et la lecture en français restent à essayer. La mémoire est sauvegardée chaque jour. Le journal complet et le curseur temporel sont en place.
 
 ## Installer sous Windows 11
 
@@ -56,6 +56,14 @@ npm run app
 Au premier lancement, Electron se télécharge (environ 120 Mo) et Oblivion s'ajoute au menu Démarrer. Fermer la fenêtre la range près de l'horloge ; un clic droit sur l'icône permet de lancer Oblivion au démarrage de Windows ou de le quitter. `Ctrl+Alt+J` appelle Jarvis depuis n'importe quel logiciel.
 
 `npm run ouvrir` ouvre la même interface dans le navigateur, qui s'ouvre sur `http://127.0.0.1:4747` avec un lien valable une fois. Il reste relié ensuite. `Ctrl+K` cherche un souvenir, `Échap` remonte, « Voir en liste » donne tout au clavier sans la 3D. Chaque action faite depuis l'interface s'annule.
+
+## Journal et curseur temporel
+
+**Journal** montre tout ce que Claude a lu et écrit, par jour et par session, avec les tokens servis comparés à la taille de la mémoire. Chaque écriture s'y annule en un clic. Les 1 000 dernières actions s'y affichent ; l'export contient tout.
+
+**Remonter le temps** (`T`) rouvre le cerveau tel qu'il était à la fin d'un jour passé : souvenirs, textes et liens d'alors, sans rien modifier. Une règle porte un trait par jour. Les flèches gauche et droite reculent et avancent d'un jour, `Page suiv.` et `Page préc.` de trente. **Rejouer** déroule toute la mémoire.
+
+Le passé est relu dans le journal, qui garde l'avant et l'après de chaque écriture. Une seule chose y manque : le renforcement des liens par l'usage. La force d'un lien ancien peut donc être un peu sous-estimée.
 
 ## Jarvis
 
@@ -145,7 +153,7 @@ Dans un conteneur Linux à 4 cœurs, le 24 décembre 2026.
 
 Question ratée : « Est-ce qu'on installe une bibliothèque pour ça ? », trop vague hors contexte. Les questions et la mémoire de test ont été écrites par la même main : l'usage réel sera plus dur. Les dix questions sans réponse ont servi à régler le seuil, leur score est donc optimiste.
 
-Interface avec 5 000 neurones et 20 000 synapses, dans le même conteneur : prête en 7 s, 6 ms de calcul processeur par image. La fluidité sur une vraie carte graphique n'a pas été mesurée.
+Interface avec 5 000 neurones et 20 000 synapses, dans un conteneur du même type, le 26 décembre 2026 : prête en 7 s, 5 ms de calcul processeur par image. Changer de jour avec le curseur demande environ 30 ms au serveur et 85 ms à l'interface, après une première lecture du journal d'environ 100 ms. L'objectif de 60 images par seconde sur une RTX 2060 n'a pas été vérifié : le conteneur n'a pas de carte graphique. Si la carte ne suit pas, l'application dessine moins de pixels plutôt que moins d'images.
 
 Les données d'anatomie viennent de FreeSurfer et de l'atlas ICBM ; leurs licences sont dans [LICENCES.txt](packages/app/anatomie/LICENCES.txt).
 

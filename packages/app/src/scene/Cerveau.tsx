@@ -30,7 +30,8 @@ function Scene({ anatomie }: { anatomie: Anatomie }) {
   const [dpr, setDpr] = useState(FINESSE || Math.min(devicePixelRatio, 2));
   const pilote = useMemo(() => new Pilote(camera as PerspectiveCamera, gl.domElement), [camera, gl]);
   const jour = useEtat((e) => e.neurones);
-  const anneau = useMemo(() => dessinerAnneau([...jour.values()]), [version, new Date().getDate()]);
+  const affiche = useEtat((e) => e.temps?.jour), premier = useEtat((e) => e.temps?.jours[0]?.jour);
+  const anneau = useMemo(() => dessinerAnneau([...jour.values()], affiche, premier), [version, affiche, premier, new Date().getDate()]);
   const derniere = useRef(''), mesure = useRef({ n: 0, t: 0, lent: 0 }), souffle = useRef({ base: U.naissance.value, voix: 0 });
 
   useMemo(() => { monde.anatomie = anatomie; monde.reseau = reseau; reseau.charger(lire()); }, [anatomie, reseau, version]);

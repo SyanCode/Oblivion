@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { poster } from '../api';
-import { changer, useEtat } from '../etat';
+import { changer, lire, useEtat } from '../etat';
 import { NOMS } from '../types';
 
 export const plat = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -15,7 +15,7 @@ export function Recherche({ libelle, fixes = [], choisir, exclure = 0, vide }: {
     if (!n) return;
     const stop = new AbortController();
     const t = setTimeout(() => {
-      poster<{ resultats: { id: number }[] }>('chercher', { question: q }, stop.signal)
+      poster<{ resultats: { id: number }[] }>('chercher', { question: q, historique: !!lire().heure }, stop.signal)
         .then((r) => setIds({ q, l: r.resultats.map((x) => x.id) }), (e: Error) => { if (!stop.signal.aborted) setErreur(e.message); });
     }, 130);
     return () => { clearTimeout(t); stop.abort(); };

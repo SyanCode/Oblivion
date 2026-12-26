@@ -84,6 +84,11 @@ await scene('complet', 4812, async (atelier, racine) => { faux = await fauxClaud
     await p.waitForFunction(() => /fichier/i.test(document.querySelector('.jarvis h1').textContent) || document.querySelector('.avis p'), null, { timeout: 60_000 });
     const h = await p.evaluate(() => `${document.querySelector('.jarvis h1').textContent} ${document.querySelector('.avis p')?.textContent ?? ''}`); exiger(/fichier/i.test(h), h);
     return `« ${h.trim()} », modèle prêt en ${pret} ms, transcrit en ${Date.now() - d} ms`; });
+  await tenter('le journal et le curseur temporel s’ouvrent', async () => {
+    await p.evaluate(() => { location.hash = ''; }); await p.getByRole('button', { name: 'Journal' }).click(); await p.waitForSelector('dialog.journal .jour, dialog.journal [role=status]:not(:has-text("Lecture"))', { timeout: 10_000 });
+    const lu = await p.evaluate(() => document.querySelector('dialog.journal').innerText); exiger(!/Lecture du journal/.test(lu), lu);
+    await p.keyboard.press('Escape'); await p.waitForSelector('dialog.journal', { state: 'detached', timeout: 5000 });
+    await p.keyboard.press('t'); await p.waitForSelector('.temps', { timeout: 10_000 }); await p.keyboard.press('Escape'); await p.waitForSelector('.temps', { state: 'detached', timeout: 5000 }); });
   await tenter('fenêtre fermée : l’application reste, sans rien dessiner', async () => {
     await f(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()); await p.waitForTimeout(800); const n = () => p.evaluate(() => window.oblivion.compteur.images), a = await n(); await p.waitForTimeout(1500);
     exiger(!(await f(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible())), 'encore visible'); exiger((await n()) === a, `${(await n()) - a} images`);

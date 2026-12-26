@@ -9,18 +9,19 @@ const MOTIF = 'Modifié à la main dans l’interface';
 type Mode = 'lire' | 'corriger' | 'relier' | 'historique';
 
 export function Fiche({ id }: { id: number }) {
-  const version = useEtat((e) => e.version);
+  const version = useEtat((e) => e.version), heure = useEtat((e) => e.heure);
   const [f, setF] = useState<Donnees | null>(null), [erreur, setErreur] = useState(''), [mode, setMode] = useState<Mode>('lire');
   const h = useRef<HTMLHeadingElement>(null), actions = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const stop = new AbortController();
-    poster<Donnees>('fiche', { id: `n${id}` }, stop.signal).then((r) => { setF(r); setErreur(''); }, (e: Error) => { if (!stop.signal.aborted) setErreur(e.message); });
+    poster<Donnees>('fiche', { id: `n${id}`, ...(heure && { a: new Date(heure).toISOString() }) }, stop.signal).then((r) => { setF(r); setErreur(''); }, (e: Error) => { if (!stop.signal.aborted) { setErreur(e.message); setF(null); } });
     return () => stop.abort();
-  }, [id, version]);
+  }, [id, version, heure]);
+  useEffect(() => { if (heure) setMode('lire'); }, [!heure]);
   const pret = !!f;
   useEffect(() => { if (pret) h.current?.focus({ preventScroll: true }); }, [pret]);
   const revenir = useCallback(() => { setMode('lire'); requestAnimationFrame(() => actions.current?.querySelector('button')?.focus()); }, []);
-  if (erreur && !f) return <aside className="volet"><h1>Souvenir introuvable</h1><p className="note">{erreur}</p></aside>;
+  if (erreur && !f) return <aside className="volet"><h1>{heure ? 'Pas encore, ou déjà oublié' : 'Souvenir introuvable'}</h1><p className="note">{erreur}</p></aside>;
   if (!f) return <aside className="volet" aria-busy="true"><p className="surtitre passe">Ouverture…</p></aside>;
   const n = f.neurone, retire = !!n.supprime_le;
   const oublier = async () => {
@@ -45,14 +46,15 @@ export function Fiche({ id }: { id: number }) {
               {n.valide_au && <><dt>Valable</dt><dd>jusqu’au {jour(n.valide_au)}</dd></>}
               <dt>Rappelé</dt><dd>{n.rappels ? `${n.rappels} fois, ${n.rappele_le ? ilYA(n.rappele_le) : ''}` : 'jamais encore'}</dd>
             </dl>
-            <div className="actions" ref={actions}>
+            {heure > 0 && <p className="note">Tel qu’il était à cette date. Pour le modifier, reviens au présent.</p>}
+            {!heure && <div className="actions" ref={actions}>
               {retire ? <button onClick={() => void ecrire('forget', { id: `n${id}`, restaurer: true }, 'Souvenir restauré.').catch((e: Error) => aviser({ texte: e.message, erreur: true }))}>Restaurer</button> : <>
                 {!n.remplace_par && <button onClick={() => setMode('corriger')}>Modifier</button>}
                 {!n.remplace_par && <button onClick={() => setMode('relier')}>Relier</button>}
                 <button onClick={() => setMode('historique')}>Historique</button>
                 <button onClick={() => void oublier()}>Oublier</button>
               </>}
-            </div>
+            </div>}
           </>}
         </>}
     </aside>

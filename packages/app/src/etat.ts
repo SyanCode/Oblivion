@@ -2,9 +2,11 @@ import { useSyncExternalStore } from 'react';
 import { entrer, ErreurApi, poster, suivre } from './api';
 import { propager, type Onde } from './onde';
 import { microInitial, suivreJarvis, type Micro } from './jarvis/voix';
-import { ZONES, type Alerte, type EtatJarvis, type Evenement, type Graphe, type Message, type Neurone, type Synapse, type Total, type Zone } from './types';
+import { ZONES, type Alerte, type EtatJarvis, type Evenement, type Graphe, type Jour, type Message, type Neurone, type Synapse, type Total, type Zone } from './types';
 
 export type Vue = { type: 'ensemble' } | { type: 'zone'; zone: Zone } | { type: 'neurone'; id: number } | { type: 'jarvis' };
+/** La règle du temps, une fois ouverte. `jour` vaut aujourd'hui quand on est au présent. */
+export interface Temps { jours: Jour[]; jour: string; rejoue: boolean }
 export interface Etat {
   phase: 'charge' | 'pret' | 'refuse' | 'erreur';
   erreur: string;
@@ -25,6 +27,10 @@ export interface Etat {
   vise: number;
   palette: boolean;
   liste: boolean;
+  journal: boolean;
+  /** Fin du jour affiché quand on regarde le passé, en millisecondes. 0 au présent. */
+  heure: number;
+  temps: Temps | null;
   avis: { texte: string; annuler?: number; erreur?: boolean } | null;
   jarvis: EtatJarvis | null;
   micro: Micro;
@@ -32,7 +38,7 @@ export interface Etat {
 
 let etat: Etat = {
   phase: 'charge', erreur: '', enLigne: false, neurones: new Map(), synapses: new Map(), total: { neurones: 0, synapses: 0, tokens: 0 }, version: 0, alerte: null,
-  rappel: null, dernier: null, onde: null, vue: { type: 'ensemble' }, survol: null, vise: 0, palette: false, liste: false, avis: null, jarvis: null, micro: microInitial,
+  rappel: null, dernier: null, onde: null, vue: { type: 'ensemble' }, survol: null, vise: 0, palette: false, liste: false, journal: false, heure: 0, temps: null, avis: null, jarvis: null, micro: microInitial,
 };
 const abonnes = new Set<() => void>();
 export const lire = () => etat;
@@ -52,13 +58,14 @@ function lireAdresse(): Vue {
 }
 export function aller(vue: Vue): void {
   if (adresse(vue) !== adresse(etat.vue)) history.pushState(null, '', adresse(vue));
-  changer({ vue, survol: null, vise: 0, palette: false, liste: false });
+  changer({ vue, survol: null, vise: 0, palette: false, liste: false, journal: false });
 }
 /** Échap remonte d'un cran : souvenir, zone, cerveau entier. */
 export function remonter(): void {
-  const { vue, palette, liste, neurones } = etat;
+  const { vue, palette, liste, journal, neurones } = etat;
   if (palette) changer({ palette: false });
   else if (liste) changer({ liste: false });
+  else if (journal) changer({ journal: false });
   else if (vue.type === 'neurone' && neurones.has(vue.id)) aller({ type: 'zone', zone: neurones.get(vue.id)!.zone });
   else if (vue.type !== 'ensemble') aller({ type: 'ensemble' });
 }
@@ -73,28 +80,41 @@ export function aviser(avis: NonNullable<Etat['avis']>): void {
   minuterieAvis = window.setTimeout(() => changer({ avis: null }), avis.erreur ? 9000 : 12_000);
 }
 
+/** Le présent, tenu à jour même pendant qu'on regarde le passé. */
+let present: Pick<Etat, 'neurones' | 'synapses' | 'onde'> = { neurones: new Map(), synapses: new Map(), onde: null };
+export function montrer(p: Partial<typeof present>): Partial<Etat> {
+  present = { ...present, ...p };
+  return etat.heure ? {} : p;
+}
+export function montrerPasse(heure: number, g: Pick<Graphe, 'neurones' | 'synapses'>, neufs: Evenement): void {
+  const synapses = new Map(g.synapses.map((s) => [s.id, s]));
+  changer({ heure, neurones: new Map(g.neurones.map((n) => [n.id, n])), synapses, version: etat.version + 1, onde: neufs.neurones.length ? propager(neufs, synapses, performance.now() / 1000) : null });
+}
+export function revenirAuPresent(): void {
+  if (etat.heure) changer({ heure: 0, ...present, version: etat.version + 1 });
+}
+
 async function charger(): Promise<void> {
   const g = await poster<Graphe>('graphe');
   changer({
-    phase: 'pret', enLigne: true, neurones: new Map(g.neurones.map((n) => [n.id, n])), synapses: new Map(g.synapses.map((s) => [s.id, s])),
+    phase: 'pret', enLigne: true, ...montrer({ neurones: new Map(g.neurones.map((n) => [n.id, n])), synapses: new Map(g.synapses.map((s) => [s.id, s])) }),
     total: g.total, rappel: g.rappel, dernier: g.dernier, alerte: g.alerte, version: etat.version + 1,
   });
   // À l'ouverture, on rejoue le dernier rappel : l'interface le présente comme passé, avec sa date.
-  if (!etat.onde && g.rappel?.neurones.length) changer({ onde: propager(g.rappel, etat.synapses, performance.now() / 1000 + 1.6) });
+  if (!present.onde && g.rappel?.neurones.length) changer(montrer({ onde: propager(g.rappel, present.synapses, performance.now() / 1000 + 1.6) }));
 }
 
 function recevoir(m: Message): void {
   if (m.type === 'jarvis') { changer({ jarvis: m.etat }); return suivreJarvis(); }
   if (m.type !== 'evenement') return;
-  const neurones = new Map(etat.neurones), synapses = new Map(etat.synapses);
+  const neurones = new Map(present.neurones), synapses = new Map(present.synapses);
   for (const n of m.neurones) if (n.supprime) neurones.delete(n.id); else neurones.set(n.id, n);
   for (const s of m.synapses) if (s.supprime) synapses.delete(s.id); else synapses.set(s.id, s);
   const e = m.evenement;
   const restaure = e.action === 'restore' || e.action === 'annulation' || e.action === 'forget';
   changer({
-    neurones, synapses, total: m.total, dernier: e, version: LECTURES.has(e.action) ? etat.version : etat.version + 1,
+    ...montrer({ neurones, synapses, ...(e.neurones.length ? { onde: propager(e, synapses, performance.now() / 1000) } : {}) }), total: m.total, dernier: e, version: LECTURES.has(e.action) ? etat.version : etat.version + 1,
     ...(e.action === 'recall' ? { rappel: e } : {}),
-    onde: e.neurones.length ? propager(e, synapses, performance.now() / 1000) : etat.onde,
   });
   // Les liens d'un souvenir retiré ou restauré changent avec lui : on relit tout.
   if (restaure) void charger().catch(() => undefined);
@@ -111,7 +131,7 @@ export async function annuler(id: number): Promise<void> {
 }
 
 export async function demarrer(): Promise<void> {
-  addEventListener('popstate', () => changer({ vue: lireAdresse(), palette: false, liste: false }));
+  addEventListener('popstate', () => changer({ vue: lireAdresse(), palette: false, liste: false, journal: false }));
   const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
   try { await entrer(); } catch (e) { if ((e as ErreurApi).code === 401) return changer({ phase: 'refuse' }); }
   changer({ vue: lireAdresse() });

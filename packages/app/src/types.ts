@@ -31,6 +31,14 @@ export interface Evenement {
   id: number; le: string; auteur: string; action: string; resume: string; neurones: number[]; synapses: number[];
   tokens: number; annulable: boolean; annule: boolean;
 }
+export interface Ligne extends Evenement {
+  session: string | null; detail: string; change: Change[]; souvenirs: { id: number; titre: string; supprime: boolean }[];
+}
+export interface Change { champ: string; avant: string; apres: string }
+export interface Session { id: string; client: string | null; debut: string; appels: number; tokens: number }
+export interface Journal { evenements: Ligne[]; suite: boolean; sessions: Session[] }
+/** Un jour où il s'est passé quelque chose, au format 2026-12-26. */
+export interface Jour { jour: string; crees: number; ecrits: number; lus: number }
 export interface Total { neurones: number; synapses: number; tokens: number }
 export interface Graphe { neurones: Neurone[]; synapses: Synapse[]; total: Total; rappel: Evenement | null; dernier: Evenement | null; alerte: Alerte | null }
 export type Alerte = { type: 'echec'; raison: string } | { type: 'vide'; jour: string };
@@ -38,7 +46,7 @@ export interface Fiche {
   neurone: Neurone & { contenu: string; source: string; auteur: string; confiance: number; valide_du: string; supprime_le: string | null };
   liens: (Synapse & { raison: string; auteur: string; autre: Neurone })[];
   anciennes: (Neurone & { contenu: string; valide_du: string })[];
-  evenements: (Evenement & { change: { champ: string; avant: string }[] })[];
+  evenements: (Evenement & { change: Change[] })[];
 }
 export interface Etape { id: string; texte: string; etat: 'cours' | 'fait' | 'refus' | 'erreur' }
 export interface Tour { id: string; demande: string; texte: string; etapes: Etape[]; fini: boolean; erreur?: string; compte?: boolean }

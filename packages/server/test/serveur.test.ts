@@ -138,6 +138,25 @@ describe('interface', () => {
     expect(f.evenements.find((e: any) => e.action === 'revise')).toMatchObject({ annule: true, change: [{ champ: 'titre', avant: 'Projet Fournil' }] });
     stop.abort();
   });
+  it('rend le journal page par page et la mémoire à une date passée', async () => {
+    const { cle } = await relier();
+    const lireUi = async (chemin: string, corps: object) => (await poste(chemin, corps, cle)).json() as Promise<any>;
+    const tout = await lireUi('journal', {});
+    expect(tout.evenements.at(-1)).toMatchObject({ action: 'remember', souvenirs: [{ id: 1, titre: 'Projet Fournil' }], annulable: true });
+    expect(tout.evenements.find((e: any) => e.action === 'revise')).toMatchObject({ detail: 'essai', annule: true, change: [{ avant: 'Projet Fournil', apres: 'Autre titre' }] });
+    expect(tout.sessions.length).toBeGreaterThan(0);
+    const un = await lireUi('journal', { limite: 1 }), deux = await lireUi('journal', { limite: 1, avant: un.evenements[0].id });
+    expect([un.suite, deux.evenements[0].id]).toEqual([true, tout.evenements[1].id]);
+    expect((await lireUi('journal', { filtre: 'lu' })).evenements.every((e: any) => ['wake', 'recall', 'open', 'doublon'].includes(e.action))).toBe(true);
+    expect((await lireUi('temps', {})).jours).toEqual([expect.objectContaining({ crees: 1 })]);
+    // Juste après la correction, avant son annulation : le titre d'alors revient.
+    const le = tout.evenements.find((e: any) => e.action === 'revise').le;
+    expect((await lireUi('passe', { a: le })).neurones).toMatchObject([{ id: 1, titre: 'Autre titre' }]);
+    expect((await lireUi('fiche', { id: 'n1', a: le })).neurone.titre).toBe('Autre titre');
+    expect((await lireUi('passe', { a: '2020-01-01' })).neurones).toEqual([]);
+    expect((await poste('fiche', { id: 'n1', a: '2020-01-01' }, cle)).status).toBe(422);
+    expect((await poste('passe', { a: 'hier' }, cle)).status).toBe(422);
+  });
 });
 
 describe('ligne de commande', () => {

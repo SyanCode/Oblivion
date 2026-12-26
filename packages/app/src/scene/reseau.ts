@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedBuf
 import type { Onde } from '../onde';
 import { ZONES, type Neurone, type Synapse } from '../types';
 import type { Etat } from '../etat';
-import { placer, type Anatomie } from './anatomie';
+import { placer, PROFONDES, type Anatomie } from './anatomie';
 import { Doux } from './doux';
 import { eclairer, MAX_FOYERS, U } from './matieres';
 
@@ -52,9 +52,11 @@ export class Reseau {
 
   constructor(private readonly a: Anatomie) {}
 
+  /** Un souvenir ne change pas de place : on la calcule une fois. */
+  private lieux = new Map<number, Float32Array>();
   charger(e: Etat): void {
     const avant = { rang: new Map(this.rang), presence: this.presence, vie: this.vie, rangLien: this.rangLien, presenceLien: this.presenceLien, vieLien: this.vieLien };
-    const n = (this.liste = [...e.neurones.values()]).length, maintenant = Date.now();
+    const n = (this.liste = [...e.neurones.values()]).length, maintenant = e.heure || Date.now();
     this.rang.clear();
     this.position = new Float32Array(n * 3);
     this.presence = new Doux(n); this.vie = new Doux(n);
@@ -62,9 +64,12 @@ export class Reseau {
     const lueur = new Float32Array(n);
     this.liste.forEach((x, i) => {
       this.rang.set(x.id, i);
-      placer(this.a, x.id, x.zone, this.position, i * 3);
+      const zone = ZONES.indexOf(x.zone), cle = x.id * ZONES.length + zone;
+      let lieu = this.lieux.get(cle);
+      if (!lieu) { this.lieux.set(cle, lieu = new Float32Array(3)); placer(this.a, x.id, x.zone, lieu, 0); }
+      this.position.set(lieu, i * 3);
       const f = force(x, maintenant);
-      this.k.array[i * 4] = f; this.k.array[i * 4 + 3] = ZONES.indexOf(x.zone);
+      this.k.array[i * 4] = f; this.k.array[i * 4 + 3] = zone;
       lueur[i] = x.remplace_par ? 0 : f;
       const j = avant.rang.get(x.id);
       if (j !== undefined) { this.presence.poser(i, avant.presence.v[j]!); this.vie.poser(i, avant.vie.v[j]!); }
@@ -96,7 +101,7 @@ export class Reseau {
     g.instanceCount = m;
     this.liens.dispose();
     this.liens = g;
-    U.densite.value = Math.min(1, Math.sqrt(120 / Math.max(m, 1)));
+    U.densite.value = Math.min(1, (120 / Math.max(m, 1)) ** 0.8);
     this.viser(e);
     this.allumer(e.onde);
   }
@@ -107,10 +112,13 @@ export class Reseau {
     this.choisi = v.type === 'neurone' ? v.id : 0;
     this.dedans = v.type === 'zone';
     const proches = new Set(this.voisins.get(this.choisi));
+    // Dans une petite région profonde, des centaines de points se superposent : ils se partagent la lumière.
+    const serres = new Map<string, number>();
+    for (const n of this.liste) if (PROFONDES.includes(n.zone)) serres.set(n.zone, (serres.get(n.zone) ?? 0) + 1);
     this.liste.forEach((n, i) => {
       const p = n.id === this.choisi || proches.has(n.id) ? 1
         : n.remplace_par ? (zone === n.zone && !this.choisi ? 0.3 : 0)
-        : !zone ? 1 : n.zone === zone ? (this.choisi ? 0.4 : 1) : 0.05;
+        : !zone ? Math.min(1, Math.sqrt(40 / (serres.get(n.zone) ?? 1))) : n.zone === zone ? (this.choisi ? 0.4 : 1) : 0.05;
       this.presence.viser(i, p);
     });
     this.synapses.forEach((s, i) => {
@@ -125,6 +133,8 @@ export class Reseau {
 
   allumer(o: Onde | null): void {
     this.onde = o;
+    // Cent signaux à la fois se partagent la lumière d'une dizaine, sinon le centre brûle au blanc.
+    U.foule.value = Math.min(1, Math.sqrt(12 / Math.max(o?.synapses.size ?? 0, 1)));
     for (const [id, i] of this.rangLien) {
       const l = o?.synapses.get(id);
       this.depart.array[i] = l ? o!.t0 + l.depart : -1e4;
@@ -155,7 +165,7 @@ export class Reseau {
       this.k.needsUpdate = true;
       foyers.sort((x, y) => y[1] - x[1]);
       U.nFoyers.value = Math.min(foyers.length, MAX_FOYERS);
-      for (let j = 0; j < U.nFoyers.value; j++) { const [i, v] = foyers[j]!; U.foyers.value[j]!.set(this.position[i * 3]!, this.position[i * 3 + 1]!, this.position[i * 3 + 2]!, v); }
+      for (let j = 0; j < U.nFoyers.value; j++) { const [i, v] = foyers[j]!; U.foyers.value[j]!.set(this.position[i * 3]!, this.position[i * 3 + 1]!, this.position[i * 3 + 2]!, v * U.foule.value ** 2); }
     }
     const c = this.presenceLien.avancer(dt, 5 * vite), d = this.vieLien.avancer(dt, 9 * vite);
     if (c || d) {
@@ -166,7 +176,7 @@ export class Reseau {
 
   /** Un signal se voit partout sur le cerveau entier ; de près, il reste discret hors de la zone ouverte. */
   private melange(presence: number, vie: number): number {
-    return this.choisi ? presence : Math.max(presence, vie * (this.dedans ? 0.12 : 1));
+    return this.choisi ? presence : Math.max(presence, vie * (this.dedans ? 0.12 : U.foule.value));
   }
 
   lieu(id: number, v = new Vector3()): Vector3 | null {

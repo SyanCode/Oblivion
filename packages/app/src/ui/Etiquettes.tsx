@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Vector3 } from 'three';
-import { aller, changer, useEtat } from '../etat';
+import { aller, changer, lire, useEtat } from '../etat';
 import { force } from '../scene/reseau';
 import { scene } from '../scene/anatomie';
 import type { Repere } from '../scene/anneau';
@@ -55,7 +55,7 @@ function Zones() {
         const e = b.children[i] as HTMLElement, [fx, fy] = p.places![z], gauche = fx < 0;
         // Sur un écran étroit, les étiquettes se rapprochent sans jamais sortir.
         const u = Math.min(H, (L / 2 - 190) / 0.58);
-        const x = L / 2 + fx * u, y = H / 2 + fy * H;
+        const x = L / 2 + fx * u, y = Math.min(H / 2 + fy * H, H - (lire().temps ? 190 : 112));
         e.classList.toggle('g', gauche);
         e.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) ${gauche ? 'translateX(-100%)' : ''}`;
         const l = trait.current!.children[i] as SVGPathElement, s = gauche ? 1 : -1, bx = x + s * 10, by = y + 11;
@@ -105,7 +105,7 @@ function Noms() {
   const vue = useEtat((e) => e.vue), neurones = useEtat((e) => e.neurones), version = useEtat((e) => e.version), vise = useEtat((e) => e.vise);
   const boite = useRef<HTMLDivElement>(null);
   const noms = useMemo(() => {
-    const m = Date.now();
+    const m = lire().heure || Date.now();
     if (vue.type === 'zone') return [...neurones.values()].filter((n) => n.zone === vue.zone && !n.remplace_par).sort((a, b) => force(b, m) - force(a, m)).slice(0, 9).map((n) => n.id);
     if (vue.type === 'neurone') return [vue.id, ...(monde.reseau?.proches(vue.id) ?? [])].slice(0, 12);
     return [];
